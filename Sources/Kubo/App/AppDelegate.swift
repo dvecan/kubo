@@ -13,6 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let projectTabs = ProjectTabs()
     /// The project whose tab the open panel grew from; nil for the Kubo tab.
     private var openedFrom: UUID?
+    /// Whose state `ui` holds: `nil` the Kubo panel, or a project's panel. Each keeps its own filters,
+    /// day, form and so on, so a project's panel never changes the Kubo panel, nor the other way round.
+    private var stateOwner: UUID?
+    private var savedStates: [UUID?: UIState.Saved] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var clock: Timer?
     private var currentDay = Cal.today
@@ -25,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.make()
+        // Kubo is dark only: panel, menus, popovers and alerts.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
 
         panel = PanelController(store: store, ui: ui)
         tab = TabController()
@@ -54,6 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.$tasks
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshBadge() }
+            .store(in: &cancellables)
+        // A deleted project leaves the filter, or the list would show nothing.
+        store.$projects
+            .sink { [weak self] projects in
+                guard let ui = self?.ui else { return }
+                let ids = Set(projects.map(\.id))
+                if !ui.projectFilter.isSubset(of: ids) { ui.projectFilter.formIntersection(ids) }
+            }
             .store(in: &cancellables)
         store.$projects
             .receive(on: DispatchQueue.main)
@@ -91,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-    /// Debug only: renders the main states in light and dark mode, then quits.
+    /// Debug only: renders the main states, then quits.
     private func takeSnapshots(into dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         tab.snapshots(into: dir)
@@ -101,22 +115,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         projectTabs.snapshots(into: dir, name: "right")
         layoutProjectTabs()
         projectTabs.snapshots(into: dir, name: tab.edge.rawValue)
-        for scheme in [ColorScheme.light, .dark] {
-            let picker = HStack(alignment: .top, spacing: 20) {
-                VStack(spacing: 2) {
-                    ForEach(store.projects.prefix(4)) { p in
-                        ProjectPickerRow(project: p, selected: p.docked, count: self.store.pendingCount(project: p.id), toggle: {}, pin: {})
-                    }
-                }
-                .frame(width: 300)
-                ProjectStylePicker(project: store.projects[0])
-            }
-            .environmentObject(store).padding(10).background(Palette.panel).environment(\.colorScheme, scheme)
-            let renderer = ImageRenderer(content: picker)
-            renderer.scale = 2
-            if let image = renderer.nsImage, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
-                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("style-\(scheme == .light ? "light" : "dark").png"))
-            }
+        var sample = Project(name: "Kubo app", space: .work, colorIndex: 5, icon: "laptopcomputer")
+        let picker = ProjectEditorCard(project: Binding(get: { sample }, set: { sample = $0 }), confirmTitle: "Crear proyecto",
+                                       cancel: {}, confirm: {})
+            .frame(width: 400).padding(10).background(Palette.panel).environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: picker)
+        renderer.scale = 2
+        if let image = renderer.nsImage, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("style.png"))
+        }
+        // The postpone calendar, which opens in a popover the panel snapshots do not include.
+        let postpone = NSHostingView(rootView: PostponePicker(day: Cal.today) { _ in }.background(Palette.panel))
+        let holder = KeyPanel(contentRect: CGRect(origin: CGPoint(x: -4000, y: 0), size: postpone.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+        holder.contentView = postpone
+        holder.makeKeyAndOrderFront(nil)  // active, so the calendar draws its tint
+        postpone.layoutSubtreeIfNeeded()
+        if let rep = postpone.bitmapImageRepForCachingDisplay(in: postpone.bounds) {
+            postpone.cacheDisplay(in: postpone.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("postpone.png"))
         }
         let steps: [(String, () -> Void)] = [
             ("list", { self.ui.goToday() }),
@@ -126,36 +142,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ("detail", { self.ui.showCompleted = false; self.ui.detail = self.store.tasks.first?.id }),
             ("form", { if let t = self.store.tasks.first { self.ui.edit(t) } }),
             ("new", { self.ui.draft = nil; self.ui.newTask() }),
-            ("history", { self.ui.draft = nil; self.ui.detail = nil; self.ui.showHistory = true }),
+            ("projects", { self.ui.draft = nil; self.ui.detail = nil; self.ui.showProjects = true }),
+            ("history", { self.ui.showProjects = false; self.ui.draft = nil; self.ui.detail = nil; self.ui.showHistory = true }),
             ("undo", { self.ui.showHistory = false; self.ui.draft = nil; self.ui.detail = nil; if let t = self.store.tasks.last { self.store.delete(t.id) } }),
         ]
-        var queue: [(String, () -> Void)] = []
-        // The snapshots switch the appearance; give the user's choice back when they end.
-        let savedAppearance = UserDefaults.standard.string(forKey: "appearance")
-        for mode in ["light", "dark"] {
-            queue.append(("mode-\(mode)", {
-                UserDefaults.standard.set(mode, forKey: "appearance")
-                self.applyAppearance()
+        var queue = steps
+        // Stages of the tab turning into the panel.
+        for stage in [8, 25, 50, 75] {
+            queue.append(("morph-\(stage)", {
                 self.ui.draft = nil
-                self.ui.detail = nil
-                self.store.undoDelete()
-            }))
-            queue += steps.map { name, step in ("\(mode)-\(name)", step) }
-            // Stages of the tab turning into the panel.
-            for stage in [8, 25, 50, 75] {
-                queue.append(("\(mode)-morph-\(stage)", {
-                    self.ui.draft = nil
-                    self.panel.debugMorph(CGFloat(stage) / 100)
-                }))
-            }
-            queue.append(("mode-reset-\(mode)", {
-                self.panel.debugMorph(nil)
+                self.panel.debugMorph(CGFloat(stage) / 100)
             }))
         }
+        queue.append(("mode-reset", { self.panel.debugMorph(nil) }))
         var index = 0
         func next() {
             guard index < queue.count else {
-                UserDefaults.standard.set(savedAppearance, forKey: "appearance")
                 NSApp.terminate(nil)
                 return
             }
@@ -184,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The tab's plus: the panel opens on a new task for today.
     func newTaskToday() {
+        useState(of: nil)
         if ui.draft == nil {
             ui.goToday()
             ui.newTask()
@@ -192,7 +195,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openPanel(editing task: TodoTask? = nil) {
+        useState(of: nil)
         if let task { ui.edit(task) }
+        showPanel()
+    }
+
+    /// Puts in `ui` the state of the Kubo panel (`nil`) or of a project's panel, keeping the one it held.
+    private func useState(of owner: UUID?) {
+        guard owner != stateOwner else { return }
+        savedStates[stateOwner] = ui.saved
+        stateOwner = owner
+        var state = savedStates[owner] ?? UIState.Saved()
+        state.projectFilter.formIntersection(store.projects.map(\.id))  // projects deleted meanwhile
+        ui.saved = state
+    }
+
+    private func showPanel() {
         if panel.isOpen {
             panel.focus()
             return
@@ -205,13 +223,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// From a project tab: the panel shows that project's pending tasks for today.
     /// With `newTask`, it opens on a new task for today in that project.
     func openPanel(project id: UUID, newTask: Bool = false) {
+        useState(of: id)
         ui.space = nil
         ui.projectFilter = [id]
         if ui.draft == nil {
             ui.goToday()
             if newTask { ui.newTask() }  // takes the project from the filter
         }
-        guard !panel.isOpen, let rect = projectTabs.restingRect(id), let project = store.project(id) else { return openPanel() }
+        guard !panel.isOpen, let rect = projectTabs.restingRect(id), let project = store.project(id) else { return showPanel() }
         openedFrom = id
         panel.open(from: rect, edge: tab.edge, badge: projectCounts()[id] ?? 0, screen: tab.screen, project: project)
         tab.hide()
@@ -222,8 +241,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let tab = tab else { return }
         projectTabs.layout(store.projects, counts: projectCounts(), after: tab.restingScreenRect, edge: tab.edge, screen: tab.screen, animated: animated)
     }
-
-    func applyAppearance() { panel.applyAppearance() }
 
     private func refreshBadge() {
         let today = Cal.today
@@ -255,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wasOnToday = ui.selection == .day(currentDay)
         currentDay = Cal.today
         store.backUpDaily()
+        store.rollOver()
         if wasOnToday && ui.draft == nil { ui.goToday() }
         refreshBadge()
     }

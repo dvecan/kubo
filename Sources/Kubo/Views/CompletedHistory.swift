@@ -28,6 +28,7 @@ struct CompletedHistoryView: View {
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textTertiary)
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Borrar búsqueda")
@@ -89,6 +90,7 @@ struct CompletedHistoryView: View {
                     .padding(.bottom, 4)
                 }
                 .scrollIndicators(.never)
+                .fadingBottomEdge()
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)

@@ -13,7 +13,7 @@ APP="build/Kubo.app"
 swift build -c "$CONFIG"
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 
-if [[ ! -f build/AppIcon.icns ]]; then
+if [[ ! -f build/AppIcon.icns || assets/logo.svg -nt build/AppIcon.icns ]]; then
     mkdir -p build
     rm -rf build/AppIcon.iconset
     swift scripts/make-icon.swift build/AppIcon.iconset
@@ -37,6 +37,7 @@ if [[ "${1:-}" == "--install" ]]; then
     pkill -x Kubo 2>/dev/null || true
     rm -rf "$DEST"
     cp -R "$APP" "$DEST"
+    rm -rf "$APP"  # one Kubo only: Spotlight and Launchpad would list the build copy too
     echo "Installed in ~/Applications"
     open "$DEST"
 fi

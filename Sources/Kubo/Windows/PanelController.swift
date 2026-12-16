@@ -7,25 +7,6 @@ final class KeyPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 }
 
-enum Appearance: String, CaseIterable, Identifiable {
-    case system, light, dark
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .system: String(localized: "Sistema")
-        case .light: String(localized: "Claro")
-        case .dark: String(localized: "Oscuro")
-        }
-    }
-    var nsAppearance: NSAppearance? {
-        switch self {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
-    }
-}
-
 @MainActor
 final class PanelLayout: ObservableObject {
     nonisolated static let width: CGFloat = 460
@@ -41,6 +22,12 @@ final class PanelLayout: ObservableObject {
     @Published var badge = 0
     /// Set when the panel grows from a project's tab instead of the Kubo tab.
     @Published var project: Project?
+    /// Closes the panel, for views that need to (set by PanelController).
+    var close: () -> Void = {}
+    /// Closes the panel into its tab, which then vanishes in a puff (the project was unpinned).
+    var closeInPuff: () -> Void = {}
+    /// 0 = the closed tab as it is, 1 = gone in a puff.
+    @Published var puff: CGFloat = 0
 
     /// Room around the panel for its shadow, on every side but the screen edge.
     nonisolated static let shadowRoom: CGFloat = 40
@@ -93,17 +80,13 @@ final class PanelController {
         window.hidesOnDeactivate = false
         window.animationBehavior = .none
 
+        layout.close = { [weak self] in self?.close() }
+        layout.closeInPuff = { [weak self] in self?.close(puff: true) }
         let root = PanelRoot(close: { [weak self] in self?.close() })
             .environmentObject(store)
             .environmentObject(ui)
             .environmentObject(layout)
         window.contentView = NSHostingView(rootView: root)
-        applyAppearance()
-    }
-
-    func applyAppearance() {
-        let value = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
-        window.appearance = value.nsAppearance
     }
 
 
@@ -156,12 +139,24 @@ final class PanelController {
             }
         }
 
-        // Clicking anywhere outside the app closes the panel, except on the microphone permission
+        // Clicking anywhere outside the app closes the panel, except while the form is open, or on the microphone permission
         // dialog and the file chooser, which macOS draws in other processes.
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+        // A left click closes it on release, and only if the pointer stayed put: dragging a file or a
+        // screenshot from another app onto the panel starts with a press outside, and must keep it open.
+        var downAt: CGPoint?
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown]) { [weak self] event in
             MainActor.assumeIsolated {
-                guard !AudioRecorder.askingPermission, !Self.choosingFiles else { return }
-                self?.close()
+                // Nor while a task is being written: a click elsewhere (to copy something, say) must not hide the form.
+                guard !AudioRecorder.askingPermission, !Self.choosingFiles, self?.ui.draft == nil else { return }
+                let at = NSEvent.mouseLocation
+                switch event.type {
+                case .leftMouseDown: downAt = at
+                case .leftMouseUp:
+                    guard let start = downAt else { return }
+                    downAt = nil
+                    if hypot(at.x - start.x, at.y - start.y) < 6 { self?.close() }
+                default: self?.close()
+                }
             }
         }
     }
@@ -192,12 +187,15 @@ final class PanelController {
         window.makeKeyAndOrderFront(nil)
     }
 
-    func close() {
+    /// `puff`: the tab it shrinks into is going away, so it vanishes in a puff instead of handing over to it.
+    /// Call it before the tab is removed, so the panel still shrinks into the tab's place.
+    func close(puff: Bool = false) {
         guard isOpen else { return }
         isOpen = false
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
         ui.showProjectPicker = false
+        if ui.search?.isEmpty == true { ui.search = nil }
 
         let finish: () -> Void = { [weak self] in
             guard let self, !self.isOpen else { return }
@@ -217,6 +215,17 @@ final class PanelController {
             layout.tabRect = CGRect(x: tab.minX - f.minX, y: f.maxY - tab.maxY, width: tab.width, height: tab.height)
         }
         // logicallyComplete: hand over to the tab once it looks done, not after the spring's long tail.
+        if puff {
+            // Vanishes while it shrinks: slow at first, so it still reads as going into its tab.
+            withAnimation(.spring(response: 0.36, dampingFraction: 1)) { layout.progress = 0 }
+            withAnimation(.easeIn(duration: 0.4)) {
+                layout.puff = 1
+            } completion: { [weak self] in
+                finish()
+                self?.layout.puff = 0
+            }
+            return
+        }
         withAnimation(.spring(response: 0.36, dampingFraction: 1), completionCriteria: .logicallyComplete) {
             layout.progress = 0
         } completion: {

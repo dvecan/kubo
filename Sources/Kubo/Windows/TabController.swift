@@ -25,7 +25,7 @@ final class TabModel: ObservableObject {
     var forceLiquid = false
 }
 
-/// The collapsed entry point: a black tab attached to a screen edge.
+/// The collapsed entry point: a brown tab attached to a screen edge.
 ///
 /// The tab moves with spring physics. While it is dragged it follows the pointer with a
 /// little inertia and stretches with speed; near an edge, tab and edge are drawn as two
@@ -328,6 +328,10 @@ final class TabController {
         let (nearest, distance) = distances.min { $0.1 < $1.1 }!
         targetSize = restingSize(for: nearest, hovering: false)
         wall = distance < Self.magnetRange + Self.margin ? nearest : nil
+        // Keep the whole tab on screen at its current orientation: turning from the bottom back to
+        // a side, a centre clamped only to the screen left half the vertical tab below its edge.
+        free.x = min(max(free.x, vf.minX + targetSize.width / 2), vf.maxX - targetSize.width / 2)
+        free.y = min(max(free.y, vf.minY + targetSize.height / 2), vf.maxY - targetSize.height / 2)
 
         // Inside the magnet range the edge pulls: weakly far away, strongly close.
         let m = min(1, max(0, 1 - distance / Self.magnetRange))

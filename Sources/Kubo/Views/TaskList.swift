@@ -3,16 +3,24 @@ import SwiftUI
 struct TaskList: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var ui: UIState
+    @EnvironmentObject private var layout: PanelLayout
     /// The task being dragged to another place.
     @State private var dragging: UUID?
     /// The project group being dragged to another place.
     @State private var draggingGroup: UUID?
+    /// The project being renamed in place of its group's header (double click on the name).
+    @State private var editingProject: Project?
 
     var body: some View {
         let tasks = store.tasks(for: ui.selection, done: false, ui: ui)
         let done = store.tasks(for: ui.selection, done: true, ui: ui)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 6) {
+                if ui.selection == .undated {
+                    IconButton(symbol: "chevron.left", label: "Volver") {
+                        withAnimation(Motion.spring) { ui.goToday() }
+                    }
+                }
                 Text(title.main)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
@@ -20,8 +28,11 @@ struct TaskList: View {
                     Text(detail).font(.system(size: 14)).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
-                SpaceToggles()
-                FilterButton()
+                // A project's panel is already filtered by its project, and can't change it.
+                if layout.project == nil {
+                    SpaceToggles()
+                    FilterButton()
+                }
             }
             .padding(.horizontal, 4)
 
@@ -35,10 +46,25 @@ struct TaskList: View {
                         let groups = groups(tasks)
                         LazyVStack(spacing: 22) {
                             ForEach(groups, id: \.id) { group in
-                                let folded = ui.collapsed.contains(group.id)
+                                // A project's own panel shows just its tasks: no header, so nothing can stay folded.
+                                let folded = layout.project == nil && ui.collapsed.contains(group.id)
                                 VStack(spacing: 10) {
+                                    if layout.project != nil {
+                                    } else if let project = group.project, editingProject?.id == project.id {
+                                        // As in Gestionar proyectos. Not Binding($editingProject)!: the card is still read after it is nil.
+                                        ProjectEditorCard(project: Binding(get: { editingProject ?? project }, set: { if editingProject != nil { editingProject = $0 } }),
+                                                          confirmTitle: "Guardar") {
+                                            withAnimation(Motion.snappy) { editingProject = nil }
+                                        } confirm: {
+                                            if let editingProject { store.updateProject(editingProject) }
+                                            withAnimation(Motion.snappy) { editingProject = nil }
+                                        }
+                                    } else {
+                                    // Pinning only from the Kubo panel: a project's own panel can only unpin itself.
                                     GroupHeader(name: group.project?.name ?? String(localized: "Sin proyecto"), icon: ProjectIcon(project: group.project),
-                                                count: group.tasks.count, folded: folded) {
+                                                count: group.tasks.count, folded: folded,
+                                                accessory: layout.project == nil ? group.project.map { AnyView(PinButton(project: $0)) } : nil,
+                                                rename: group.project.map { project in { withAnimation(Motion.snappy) { editingProject = project } } }) {
                                         withAnimation(Motion.spring) {
                                             if folded { ui.collapsed.remove(group.id) } else { ui.collapsed.insert(group.id) }
                                         }
@@ -50,6 +76,7 @@ struct TaskList: View {
                                     }
                                     .onDrop(of: [.text], delegate: GroupDrop(target: group.id, ids: groups.compactMap(\.id),
                                                                              dragging: $draggingGroup, store: store))
+                                    }
                                     if !folded {
                                         ForEach(group.tasks) { task in
                                             TaskRow(task: task)
@@ -81,6 +108,7 @@ struct TaskList: View {
                         .padding(.bottom, 4)
                     }
                     .scrollIndicators(.never)
+                    .fadingBottomEdge()
                     .transition(.opacity)
                 }
             }
@@ -104,7 +132,7 @@ struct TaskList: View {
 
     private var title: (main: String, detail: String?) {
         switch ui.selection {
-        case .undated: return (String(localized: "Sin fecha"), nil)
+        case .undated: return (String(localized: "Tareas sin fecha"), nil)
         case .day(let d):
             let name = Cal.weekdayLong(d)
             if d == Cal.today { return (String(localized: "Hoy"), name) }
@@ -138,6 +166,7 @@ struct TaskRow: View {
     @State private var hovering = false
     /// True between the click on the circle and the row leaving the list.
     @State private var completing = false
+    @State private var postponing = false
 
     private var looksDone: Bool { task.isDone || completing }
 
@@ -185,6 +214,11 @@ struct TaskRow: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.card)
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hovering ? Palette.cardHover : .clear))
         )
+        .overlay(alignment: .bottomTrailing) {
+            if canPostpone && (hovering || postponing) {
+                PostponeButton(task: task, open: $postponing).padding(6).transition(.opacity)
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
@@ -193,13 +227,18 @@ struct TaskRow: View {
             Button("Ver detalles") { ui.detail = task.id }
             Button("Editar") { ui.edit(task) }
             Button(task.isDone ? String(localized: "Marcar como pendiente") : String(localized: "Completar")) { toggle() }
+            if canPostpone { Button("Posponer…") { postponing = true } }
             Divider()
             Button("Eliminar", role: .destructive) { withAnimation(Motion.spring) { store.delete(task.id) } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Ver detalles") { ui.detail = task.id }
         .accessibilityAction(named: "Editar") { ui.edit(task) }
+        .accessibilityActions { if canPostpone { Button("Posponer") { postponing = true } } }
     }
+
+    // Undated tasks have no day to move from.
+    private var canPostpone: Bool { !task.isDone && task.day != nil }
 
     /// Shows the check first, then lets the row leave the list.
     private func toggle() {
@@ -215,6 +254,63 @@ struct TaskRow: View {
 
     private var hasMeta: Bool {
         task.timeMinutes != nil || !task.notes.isEmpty || !task.links.isEmpty || !task.files.isEmpty || task.audio != nil || (!task.isDone && task.reminderDate != nil)
+    }
+}
+
+/// "Posponer", in the row's corner on hover: moves the task to the day the user picks.
+private struct PostponeButton: View {
+    let task: TodoTask
+    @Binding var open: Bool
+    @EnvironmentObject private var store: Store
+    @State private var hovering = false
+
+    var body: some View {
+        Button { open = true } label: {
+            Text("Posponer")
+                .font(.wCaptionStrong)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 24)
+                .background(Capsule().fill(Palette.panel))
+                .overlay(Capsule().fill(hovering ? Palette.cardHover : .clear))
+                .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 0.5))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            PostponePicker(day: task.day) { day in
+                open = false
+                withAnimation(Motion.spring) { store.move(task.id, to: day) }
+            }
+        }
+    }
+}
+
+/// Quick days and a month calendar like the week strip. `pick(nil)` leaves the task without a date.
+struct PostponePicker: View {
+    let day: Date?
+    let pick: (Date?) -> Void
+
+    var body: some View {
+        let today = Cal.today
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Posponer a…").font(.wCaptionStrong).foregroundStyle(Palette.textSecondary)
+            HStack(spacing: 6) {
+                quick("Mañana", Cal.add(days: 1, to: max(today, day ?? today)))
+                quick("Lunes", Cal.add(days: 7, to: Cal.startOfWeek(max(today, day ?? today))))
+                Button("Sin fecha") { pick(nil) }.buttonStyle(CapsuleButtonStyle(prominent: false, wide: true))
+            }
+            MonthCalendar(selected: day, from: today) { pick($0) }
+        }
+        .padding(14)
+        .frame(width: 360)
+        .presentationBackground(Palette.panel)
+    }
+
+    private func quick(_ label: LocalizedStringKey, _ day: Date) -> some View {
+        Button(label) { pick(day) }.buttonStyle(CapsuleButtonStyle(prominent: false, wide: true))
     }
 }
 
@@ -247,10 +343,24 @@ private struct GroupHeader<Icon: View>: View {
     let icon: Icon
     let count: Int
     let folded: Bool
+    /// Next to the name, such as the pin.
+    var accessory: AnyView? = nil
+    /// A double click edits the project. Without it a click folds at once, with no wait for a second one.
+    var rename: (() -> Void)? = nil
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
+        if let rename {
+            row.onTapGesture(count: 2, perform: rename)
+                .onTapGesture(perform: toggle)
+                .accessibilityAction(named: Text("Editar proyecto"), rename)
+        } else {
+            row.onTapGesture(perform: toggle)
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
@@ -260,16 +370,19 @@ private struct GroupHeader<Icon: View>: View {
                 Text(name)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                Spacer()
             }
             .foregroundStyle(Palette.textSecondary)
-            .padding(.horizontal, 4)
             .frame(minHeight: 22)
-            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(localized: "\(name), \(count) tareas"))
+            .accessibilityValue(folded ? String(localized: "plegado") : String(localized: "desplegado"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, toggle)
+            accessory
+            Spacer(minLength: 0)
         }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(String(localized: "\(name), \(count) tareas"))
-        .accessibilityValue(folded ? String(localized: "plegado") : String(localized: "desplegado"))
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())  // the empty rest of the row folds too
     }
 }
 
@@ -339,7 +452,7 @@ private struct CheckButton: View {
                     Circle().fill(Palette.success).transition(.scale(scale: 0.6).combined(with: .opacity))
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Palette.panel)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 } else if hovering {
                     Circle().fill(priority.color.opacity(0.15)).padding(3)
@@ -372,7 +485,7 @@ struct AudioPill: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 15))
+                    .font(.system(size: 20))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(Palette.onAccent, Palette.accent)
                     .contentTransition(.symbolEffect(.replace))
@@ -381,8 +494,8 @@ struct AudioPill: View {
                     .monospacedDigit()
                     .foregroundStyle(Palette.textSecondary)
             }
-            .frame(minHeight: 18)
-            .padding(.vertical, -3)
+            .frame(minHeight: 24)  // 24×24 target (WCAG 2.5.8)
+            .padding(.vertical, -6)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())

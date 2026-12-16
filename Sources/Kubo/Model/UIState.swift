@@ -1,5 +1,13 @@
 import Foundation
 
+/// A question asked over the panel before an action, in place of a system alert.
+struct Confirmation {
+    let title: String
+    let message: String
+    let action: String
+    let run: () -> Void
+}
+
 enum DaySelection: Hashable {
     case day(Date)
     case undated
@@ -24,8 +32,46 @@ final class UIState: ObservableObject {
     @Published var showProjectPicker = false
     /// The list of every completed task, opened from the "…" menu.
     @Published var showHistory = false
+    @Published var showProjects = false
+    /// What the search field holds; `nil` while the search is closed.
+    @Published var search: String?
+    /// Shown over the whole panel, which dims behind it.
+    @Published var confirmation: Confirmation?
     /// +1 when moving to a later week, -1 to an earlier one (for the slide direction).
     @Published var weekDirection = 1
+
+    /// What one panel was showing (the Kubo panel, or a project's), kept while another one is in use.
+    struct Saved {
+        var weekStart = Cal.startOfWeek(Date())
+        var selection: DaySelection = .day(Cal.today)
+        var space: Space?
+        var projectFilter: Set<UUID> = []
+        var showCompleted = false
+        var draft: TodoTask?
+        var draftIsNew = false
+        var detail: UUID?
+        var collapsed: Set<UUID?> = []
+        var showHistory = false
+        var showProjects = false
+        var search: String?
+    }
+
+    var saved: Saved {
+        get {
+            Saved(weekStart: weekStart, selection: selection, space: space, projectFilter: projectFilter,
+                  showCompleted: showCompleted, draft: draft, draftIsNew: draftIsNew, detail: detail,
+                  collapsed: collapsed, showHistory: showHistory, showProjects: showProjects, search: search)
+        }
+        set {
+            weekStart = newValue.weekStart; selection = newValue.selection; space = newValue.space
+            projectFilter = newValue.projectFilter; showCompleted = newValue.showCompleted
+            draft = newValue.draft; draftIsNew = newValue.draftIsNew; detail = newValue.detail
+            collapsed = newValue.collapsed; showHistory = newValue.showHistory; showProjects = newValue.showProjects
+            search = newValue.search
+            showProjectPicker = false
+            confirmation = nil
+        }
+    }
 
     func goToday() {
         let target = Cal.startOfWeek(Date())

@@ -49,6 +49,7 @@ final class Store: ObservableObject {
                 save()
             }
         }
+        rollOver()
     }
 
     private static var defaultProjects: [Project] {
@@ -187,6 +188,40 @@ final class Store: ObservableObject {
         onTaskChange?(id, tasks[i])
     }
 
+    /// Moves the task to `day` (`nil`: no date). A reminder at a fixed moment moves the same number of days.
+    func move(_ id: UUID, to day: Date?) {
+        guard var task = task(id) else { return }
+        if case .at(let date)? = task.reminder, let from = task.day, let day {
+            let days = Cal.cal.dateComponents([.day], from: from, to: day).day ?? 0
+            task.reminder = .at(Cal.add(days: days, to: date))
+        } else if day == nil, case .before? = task.reminder {
+            task.reminder = nil  // "before" needs a day and a time
+        }
+        task.day = day
+        upsert(task)
+    }
+
+    /// Pending tasks of past days move to today; those without a date stay where they are.
+    func rollOver() {
+        let today = Cal.today
+        for task in tasks where !task.isDone && task.day.map({ $0 < today }) == true { move(task.id, to: today) }
+    }
+
+    /// Tasks whose title, notes or project name contain `query`: pending ones first, by day (undated last).
+    func search(_ query: String) -> [TodoTask] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        return tasks
+            .filter { task in
+                task.title.localizedStandardContains(q) || task.notes.localizedStandardContains(q)
+                    || task.projectIDs.contains { project($0)?.name.localizedStandardContains(q) == true }
+            }
+            .sorted { a, b in
+                if a.isDone != b.isDone { return !a.isDone }
+                return (a.day ?? .distantFuture) < (b.day ?? .distantFuture)
+            }
+    }
+
     func delete(_ id: UUID) {
         guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
         forgetDeleted()
@@ -258,11 +293,37 @@ final class Store: ObservableObject {
         return project
     }
 
-    func setStyle(_ id: UUID, colorIndex: Int?, icon: String?) {
-        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
-        projects[i].colorIndex = colorIndex
-        projects[i].icon = icon
+    /// How many tasks, pending or done, are in the project.
+    func taskCount(project id: UUID) -> Int { tasks.filter { $0.projectIDs.contains(id) }.count }
+
+    /// Removes the project and takes it off its tasks; the tasks stay.
+    func deleteProject(_ id: UUID) {
+        projects.removeAll { $0.id == id }
+        for i in tasks.indices where tasks[i].projectIDs.contains(id) { tasks[i].projectIDs.removeAll { $0 == id } }
         save()
+    }
+
+    /// Saves a project's name, space, colour and icon.
+    func updateProject(_ project: Project) {
+        guard let i = projects.firstIndex(where: { $0.id == project.id }) else { return }
+        var p = project
+        p.name = p.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.name.isEmpty else { return }
+        p.docked = projects[i].docked  // the tab is set apart, from the filter or the tab itself
+        projects[i] = p
+        save()
+    }
+
+    /// Adds a project made in the editor; one with the same name in the same space is reused.
+    func createProject(_ draft: Project) -> Project {
+        var p = draft
+        p.name = p.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let existing = projects.first(where: { $0.space == p.space && $0.name.localizedCaseInsensitiveCompare(p.name) == .orderedSame }) {
+            return existing
+        }
+        projects.append(p)
+        save()
+        return p
     }
 
     func toggleDocked(_ id: UUID) {

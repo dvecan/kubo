@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-// Neutral palette: black for actions (white in dark mode), greys for text, and one colour
-// per project for its icon. Text pairs keep WCAG AA (4.5:1); icons keep 3:1.
+// Kubo palette, from the logo: brown #412116, yellow #FDBE00 and light yellow #FFD75E. Kubo is dark only:
+// a brown panel, the same as the tab, yellow for actions, and one colour per project for its icon.
+// Text pairs keep WCAG AA (4.5:1); icons keep 3:1.
 
 extension NSColor {
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
@@ -11,73 +12,62 @@ extension NSColor {
                   blue: CGFloat(hex & 0xFF) / 255,
                   alpha: alpha)
     }
-
-    static func isDark(_ appearance: NSAppearance) -> Bool {
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-    }
 }
 
 extension Color {
-    init(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) {
-        self.init(nsColor: NSColor(name: nil) { appearance in
-            NSColor.isDark(appearance) ? NSColor(hex: dark, alpha: darkAlpha) : NSColor(hex: light, alpha: lightAlpha)
-        })
-    }
-
     init(hex: UInt32, alpha: CGFloat = 1) { self.init(nsColor: NSColor(hex: hex, alpha: alpha)) }
 }
 
 enum Palette {
-    /// Panel background. In dark mode it is always this solid black, the same as the tab;
-    /// in light mode it is only used when transparency is reduced.
-    static let panel = Color(light: 0xF5F5F7, dark: 0x121418)
+    /// Panel background: the tab's brown, so the tab grows into the panel without a colour change.
+    static let panel = tabBg
 
-    static let textPrimary = Color(light: 0x1D1D1F, dark: 0xF5F5F7)
-    static let textSecondary = Color(light: 0x6E6E73, dark: 0x98989D)
-    static let textTertiary = Color(light: 0x6E6E73, dark: 0x8E8E93)
+    static let textPrimary = Color(hex: 0xFFF6E0)
+    static let textSecondary = Color(hex: 0xC9B9A9)
+    static let textTertiary = Color(hex: 0xC9B9A9)
 
     /// Grouped rows and fields on top of the panel.
-    static let card = Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.72, darkAlpha: 0.07)
-    static let cardHover = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.05, darkAlpha: 0.08)
-    static let control = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.06, darkAlpha: 0.08)
-    static let controlSelected = Color(light: 0xFFFFFF, dark: 0x636366)
-    static let separator = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.09, darkAlpha: 0.10)
-    static let hairline = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.14)
+    static let card = Color(hex: 0xFFFFFF, alpha: 0.07)
+    static let cardHover = Color(hex: 0xFFFFFF, alpha: 0.08)
+    static let control = Color(hex: 0xFFFFFF, alpha: 0.08)
+    static let controlSelected = Color(hex: 0x636366)
+    static let separator = Color(hex: 0xFFFFFF, alpha: 0.10)
+    static let hairline = Color(hex: 0xFFFFFF, alpha: 0.14)
 
-    static let accent = Color(light: 0x111111, dark: 0xF5F5F7)
-    static let onAccent = Color(light: 0xFFFFFF, dark: 0x111111)
-    static let accentBg = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.12)
+    static let accent = Color(hex: 0xFDBE00)
+    static let onAccent = Color(hex: 0x412116)
+    static let accentBg = Color(hex: 0xFDBE00, alpha: 0.16)
     static let accentText = accent
-    /// Switches: macOS draws their knob white, so in dark mode the track is a mid grey.
-    static let switchOn = Color(light: 0x111111, dark: 0x636366)
-    /// Today in the week strip, like a calendar.
-    static let today = Color(light: 0xDC2626, dark: 0xF87171)
+    /// Switches: macOS draws their knob white, so the track is a darker yellow.
+    static let switchOn = Color(hex: 0xB98A00)
+    /// Today in the week strip, in the accent colour.
+    static let today = accent
+    /// The day number on today's selected circle.
+    static let onToday = onAccent
 
-    /// Project icon colours: (light panel, dark panel and tabs).
-    static let projectColors: [(light: UInt32, dark: UInt32)] = [
-        (0xEA580C, 0xFB923C), (0x16A34A, 0x4ADE80), (0xDC2626, 0xF87171), (0xC026D3, 0xE879F9),
-        (0xCA8A04, 0xFACC15), (0x7C3AED, 0xA78BFA), (0x2563EB, 0x60A5FA), (0x059669, 0x34D399),
+    /// Project icon colours, on the panel and on the tabs.
+    static let projectColors: [UInt32] = [
+        0xFB923C, 0x4ADE80, 0xF87171, 0xE879F9,
+        0xFACC15, 0xA78BFA, 0x60A5FA, 0x34D399,
     ]
 
-    static let success = Color(light: 0x248A3D, dark: 0x30D158)
-    static let recording = Color(light: 0xD70015, dark: 0xFF453A)
+    static let success = Color(hex: 0x30D158)
+    static let recording = Color(hex: 0xFF8A80)
 
-    // The tab is always black, with a white logo.
-    static let tabBg = Color(hex: 0x000000)
-    static let tabFg = Color(hex: 0xF9F9F9)
-    static let tabBadge = Color(hex: 0xFFFFFF)
-    /// "Deshacer" on the undo toast, which is dark in light mode and light in dark mode (both AA).
-    static let toastAction = Color(light: 0x7885FF, dark: 0x4652D6)
-    static let tabBadgeText = Color(hex: 0x000000)
+    // The tab is always the logo's brown, with a light yellow logo.
+    static let tabBg = Color(hex: 0x412116)
+    static let tabFg = Color(hex: 0xFFD75E)
+    static let tabBadge = Color(hex: 0xFDBE00)
+    static let tabBadgeText = Color(hex: 0x412116)
 }
 
 extension Priority {
     var color: Color {
         switch self {
-        case .high: Color(light: 0xE0291F, dark: 0xFF453A)
-        case .medium: Color(light: 0xD9730D, dark: 0xFF9F0A)
-        case .low: Color(light: 0x0A6CDB, dark: 0x0A84FF)
-        case .none: Color(light: 0x8E8E93, dark: 0x8E8E93)
+        case .high: Color(hex: 0xFF8A80)
+        case .medium: Color(hex: 0xFF9F0A)
+        case .low: Color(hex: 0x5AA9FF)
+        case .none: Color(hex: 0xA8A8AD)
         }
     }
 }
@@ -88,10 +78,7 @@ extension Project {
         if let colorIndex, Palette.projectColors.indices.contains(colorIndex) { return colorIndex }
         return Int(id.uuid.0) % Palette.projectColors.count
     }
-    private var colorPair: (light: UInt32, dark: UInt32) { Palette.projectColors[paletteIndex] }
-    var color: Color { Color(light: colorPair.light, dark: colorPair.dark) }
-    /// On the black tabs.
-    var tabColor: Color { Color(hex: colorPair.dark) }
+    var color: Color { Color(hex: Palette.projectColors[paletteIndex]) }
 }
 
 /// A project's line icon in its colour; `nil` for tasks without a project.
@@ -119,8 +106,12 @@ extension Font {
 enum Motion {
     static var reduce: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    static var spring: Animation { reduce ? .easeInOut(duration: 0.18) : .spring(response: 0.38, dampingFraction: 0.86) }
-    static var snappy: Animation { reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.26, dampingFraction: 0.82) }
+    static var spring: Animation? { byKey ? nil : reduce ? .easeInOut(duration: 0.18) : .spring(response: 0.38, dampingFraction: 0.86) }
+    static var snappy: Animation? { byKey ? nil : reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.26, dampingFraction: 0.82) }
+
+    /// Changes made from the keyboard (shortcuts, Esc, Return, typing) happen at once: they are repeated
+    /// many times a day, and an animation would only make them feel slow.
+    private static var byKey: Bool { NSApp.currentEvent?.type == .keyDown }
     static var hover: Animation { .easeOut(duration: 0.14) }
 
 

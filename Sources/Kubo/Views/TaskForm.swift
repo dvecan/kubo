@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct TaskFormView: View {
     @EnvironmentObject private var store: Store
@@ -6,11 +7,14 @@ struct TaskFormView: View {
 
     @State private var task = TodoTask()
     @State private var original: TodoTask?
-    @State private var projectQuery = ""
+    /// A project being made from this task, shown in the editor until it is created or cancelled.
+    @State private var newProject: Project?
     @State private var customReminder = false
+    /// The month calendar under the date's quick days.
+    @State private var pickingDay = false
     @State private var newLink = ""
+    @State private var dropTargeted = false
     @FocusState private var titleFocused: Bool
-    @FocusState private var projectFocused: Bool
     @StateObject private var recorder = AudioRecorder()
 
     private var canSave: Bool { !task.title.trimmingCharacters(in: .whitespaces).isEmpty && !recorder.isRecording }
@@ -47,14 +51,10 @@ struct TaskFormView: View {
                     }
                     FormSection {
                         FormRow(symbol: "exclamationmark.circle", title: "Prioridad") {
-                            Picker("Prioridad", selection: $task.priority) {
-                                ForEach(Priority.allCases) { p in
-                                    Text(p.marks.isEmpty ? p.label : "\(p.marks)  \(p.label)").tag(p)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .fixedSize()
+                            ChipMenu(label: "Prioridad", title: Self.priorityTitle(task.priority),
+                                     options: Priority.allCases.map { p in
+                                         .init(title: Self.priorityTitle(p), selected: task.priority == p) { task.priority = p }
+                                     })
                         }
                         RowDivider()
                         projectsRow
@@ -67,18 +67,35 @@ struct TaskFormView: View {
                 .animation(Motion.spring, value: customReminder)
             }
             .scrollIndicators(.never)
+            .fadingBottomEdge()
 
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Cancelar") { cancel() }
-                    .buttonStyle(CapsuleButtonStyle(prominent: false))
+            // Full width and stacked, the main action first.
+            VStack(spacing: 8) {
                 Button(ui.draftIsNew ? String(localized: "Añadir") : String(localized: "Guardar")) { save() }
-                    .buttonStyle(CapsuleButtonStyle(prominent: true))
+                    .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canSave)
                     .help("⌘↩")
+                Button("Cancelar") { cancel() }
+                    .buttonStyle(CapsuleButtonStyle(prominent: false, wide: true))
             }
         }
+        .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted, perform: drop)
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Palette.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.panel.opacity(0.85)))
+                    .overlay {
+                        Label("Suelta para adjuntar", systemImage: "paperclip")
+                            .font(.wHeadline)
+                            .foregroundStyle(Palette.textPrimary)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.hover, value: dropTargeted)
         .onAppear(perform: load)
     }
 
@@ -117,6 +134,8 @@ struct TaskFormView: View {
                 Button { task.links.removeAll { $0 == url } } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 13)).symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Palette.textSecondary)
+                        .frame(width: 24, height: 24).padding(-4)  // 24×24 target without moving the row
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Quitar enlace")
@@ -148,6 +167,8 @@ struct TaskFormView: View {
                 Button { task.files.removeAll { $0 == file } } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 13)).symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Palette.textSecondary)
+                        .frame(width: 24, height: 24).padding(-4)  // 24×24 target without moving the row
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Quitar \(file.name)")
@@ -167,16 +188,36 @@ struct TaskFormView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("También puedes arrastrar archivos aquí")
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            for provider in providers {
+        .help("También puedes arrastrar archivos y capturas a cualquier parte del formulario")
+    }
+
+    /// Files from the Finder, or images such as a screenshot's thumbnail, dropped anywhere on the form.
+    private func drop(_ providers: [NSItemProvider]) -> Bool {
+        for provider in providers {
+            if provider.canLoadObject(ofClass: URL.self) {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
+                    guard let url, url.isFileURL else { return }
                     DispatchQueue.main.async { attach(url) }
                 }
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                    guard let data, let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else { return }
+                    DispatchQueue.main.async { attachImage(png) }
+                }
             }
-            return true
         }
+        return true
+    }
+
+    /// An image with no file behind it: written to a temporary file, then copied in like any file.
+    private func attachImage(_ png: Data) {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(String(localized: "Imagen \(f.string(from: Date()))") + ".png")
+        guard (try? png.write(to: url)) != nil else { return }
+        attach(url)
+        try? FileManager.default.removeItem(at: url)
     }
 
     private func chooseFiles() {
@@ -207,10 +248,6 @@ struct TaskFormView: View {
     @ViewBuilder
     private var dateRows: some View {
         FormRow(symbol: "calendar", title: "Fecha") {
-            if task.day != nil {
-                Text(dayLabel).font(.wBody).foregroundStyle(Palette.accentText)
-                    .transition(.opacity)
-            }
             Toggle("Fecha", isOn: Binding(
                 get: { task.day != nil },
                 set: { on in
@@ -228,31 +265,33 @@ struct TaskFormView: View {
                 quickDay("Hoy", Cal.today)
                 quickDay("Mañana", Cal.add(days: 1, to: Cal.today))
                 quickDay("Lunes", Cal.add(days: 7, to: Cal.startOfWeek(Date())))
+                // Shows the day picked in the calendar, which no other chip shows.
+                let custom = task.day.flatMap { quickDays.contains($0) ? nil : $0 }
+                chip(custom.map { Text(Cal.dayMonth($0)) } ?? Text("Otro día"), selected: pickingDay || custom != nil) {
+                    withAnimation(Motion.snappy) { pickingDay.toggle() }
+                }
                 Spacer()
-                DatePicker("Fecha", selection: Binding(
-                    get: { task.day ?? Cal.today },
-                    set: { task.day = Cal.cal.startOfDay(for: $0); fixReminder() }
-                ), displayedComponents: .date)
-                .labelsHidden()
-                .datePickerStyle(.field)
-                .fixedSize()
             }
             .padding(.leading, 40)
             .padding(.trailing, 12)
             .padding(.bottom, 10)
             .transition(.opacity)
+            if pickingDay {
+                MonthCalendar(selected: task.day) { day in
+                    task.day = day
+                    fixReminder()
+                    withAnimation(Motion.snappy) { pickingDay = false }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
         }
         RowDivider()
         FormRow(symbol: "clock", title: "Hora") {
             if task.timeMinutes != nil {
-                DatePicker("Hora", selection: Binding(
-                    get: { Cal.date(Cal.today, minutes: task.timeMinutes ?? 9 * 60) },
-                    set: { task.timeMinutes = Cal.minutes(of: $0) }
-                ), displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                .datePickerStyle(.field)
-                .fixedSize()
-                .transition(.opacity)
+                TimeChip(minutes: Binding(get: { task.timeMinutes ?? 9 * 60 }, set: { task.timeMinutes = $0 }))
+                    .transition(.opacity)
             }
             Toggle("Hora", isOn: Binding(
                 get: { task.timeMinutes != nil },
@@ -283,15 +322,20 @@ struct TaskFormView: View {
             .controlSize(.small)
         }
         if customReminder, case .at = task.reminder {
-            HStack {
-                Spacer()
-                DatePicker("Avisar el", selection: Binding(
-                    get: { task.reminderDate ?? defaultReminderDate() },
-                    set: { task.reminder = .at($0) }
-                ), in: Date()...)
-                .labelsHidden()
-                .datePickerStyle(.field)
-                .fixedSize()
+            let date = task.reminderDate ?? defaultReminderDate()
+            VStack(spacing: 8) {
+                MonthCalendar(selected: Cal.cal.startOfDay(for: date), from: Cal.today) { day in
+                    task.reminder = .at(Cal.date(day, minutes: Cal.minutes(of: date)))
+                }
+                HStack {
+                    Text("Hora").font(.wBody).foregroundStyle(Palette.textPrimary)
+                    Spacer()
+                    TimeChip(minutes: Binding(
+                        get: { Cal.minutes(of: date) },
+                        set: { task.reminder = .at(Cal.date(Cal.cal.startOfDay(for: date), minutes: $0)) }
+                    ))
+                }
+                .padding(.horizontal, 4)
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
@@ -311,20 +355,21 @@ struct TaskFormView: View {
         }
     }
 
-    private var dayLabel: String {
-        guard let day = task.day else { return "" }
-        if day == Cal.today { return String(localized: "Hoy") }
-        if day == Cal.add(days: 1, to: Cal.today) { return String(localized: "Mañana") }
-        return Cal.weekdayLong(day).prefix(1).uppercased() + Cal.weekdayLong(day).dropFirst()
+    private var quickDays: [Date] {
+        [Cal.today, Cal.add(days: 1, to: Cal.today), Cal.add(days: 7, to: Cal.startOfWeek(Date()))]
     }
 
     private func quickDay(_ label: LocalizedStringKey, _ day: Date) -> some View {
-        let selected = task.day == day
-        return Button {
+        chip(Text(label), selected: task.day == day && !pickingDay) {
             task.day = day
             fixReminder()
-        } label: {
-            Text(label)
+            withAnimation(Motion.snappy) { pickingDay = false }
+        }
+    }
+
+    private func chip(_ label: Text, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label
                 .font(.system(size: 13, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Palette.onAccent : Palette.textPrimary)
                 .padding(.horizontal, 10)
@@ -338,31 +383,29 @@ struct TaskFormView: View {
     }
 
     private var reminderMenu: some View {
-        Menu {
-            ForEach(reminderOptions, id: \.0) { option in
-                Button(option.0) { task.reminder = option.1; customReminder = false }
-            }
-            Divider()
-            Button("Fecha y hora concretas…") {
-                customReminder = true
-                if case .before = task.reminder { task.reminder = .at(task.reminderDate ?? defaultReminderDate()) }
-            }
-        } label: {
-            Text(reminderLabel).font(.wBody)
-        }
-        .menuStyle(.button)
-        .fixedSize()
+        ChipMenu(label: "Recordatorio", title: reminderLabel,
+                 options: reminderOptions.map { option in
+                     .init(title: option.0, selected: !customReminder && task.reminder == option.1) {
+                         task.reminder = option.1
+                         customReminder = false
+                     }
+                 },
+                 extra: .init(title: String(localized: "Fecha y hora concretas…"), selected: customReminder) {
+                     customReminder = true
+                     if case .before = task.reminder { task.reminder = .at(task.reminderDate ?? defaultReminderDate()) }
+                 })
     }
+
+    private static func priorityTitle(_ p: Priority) -> String { p.marks.isEmpty ? p.label : "\(p.marks)  \(p.label)" }
 
     // MARK: Projects
 
     private var projectsRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "folder")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 18, height: 22)
+        VStack(alignment: .leading, spacing: 0) {
+            FormRow(symbol: "folder", title: "Proyectos") {
+                AddProjectButton(selected: $task.projectIDs, create: startCreating)
+            }
+            if !task.projectIDs.isEmpty {
                 FlowLayout(spacing: 6, lineSpacing: 6) {
                     ForEach(task.projectIDs.compactMap(store.project)) { project in
                         ProjectTag(project: project) {
@@ -370,75 +413,42 @@ struct TaskFormView: View {
                         }
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                     }
-                    HStack(spacing: 4) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                        TextField(task.projectIDs.isEmpty ? String(localized: "Buscar o crear proyecto") : String(localized: "Añadir otro"), text: $projectQuery)
-                            .textFieldStyle(.plain)
-                            .font(.wBody)
-                            .focused($projectFocused)
-                            .onSubmit(addFirstSuggestion)
-                    }
-                    .frame(width: 180, height: 22)
                 }
+                .padding(.leading, 42)
+                .padding(.trailing, 12)
+                .padding(.bottom, 12)
             }
-            // Shown as soon as the field is focused, so the projects can be picked without typing.
-            if !query.isEmpty || (projectFocused && !suggestions.isEmpty) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(suggestions) { project in
-                                suggestionRow(icon: project.symbol, text: project.name, detail: project.space.label, tint: project.color) {
-                                    add(project.id)
-                                }
-                            }
-                        }
-                    }
-                    .scrollIndicators(.automatic)
-                    .frame(maxHeight: min(CGFloat(suggestions.count) * 26, 182))
-                    if !query.isEmpty, !store.projects.contains(where: { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }) {
-                        ForEach(Space.allCases) { space in
-                            suggestionRow(icon: "plus.circle.fill", text: String(localized: "Crear «\(query)»"), detail: String(localized: "en \(space.label)"), accent: true) {
-                                add(store.addProject(name: query, space: space).id)
-                            }
-                        }
-                    }
+            if let draft = newProject {
+                // Not Binding($newProject)!: the card is still read, and its name field still writes, after newProject is nil.
+                ProjectEditorCard(project: Binding(get: { newProject ?? draft }, set: { if newProject != nil { newProject = $0 } }), confirmTitle: "Crear proyecto") {
+                    withAnimation(Motion.snappy) { newProject = nil }
+                } confirm: {
+                    finishCreating()
                 }
-                .padding(4)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.control))
-                .padding(.leading, 28)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
                 .transition(.opacity.combined(with: .offset(y: -4)))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(Motion.snappy, value: query.isEmpty)
-        .animation(Motion.snappy, value: projectFocused)
+        .animation(Motion.snappy, value: task.projectIDs)
+        .animation(Motion.snappy, value: newProject == nil)
     }
 
-    private var query: String { projectQuery.trimmingCharacters(in: .whitespaces) }
-
-    private var suggestions: [Project] {
-        store.projects
-            .filter { !task.projectIDs.contains($0.id) && (query.isEmpty || $0.name.localizedStandardContains(query)) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    }
-
-    private func add(_ id: UUID) {
-        withAnimation(Motion.snappy) { task.projectIDs.append(id) }
-        projectQuery = ""
-    }
-
-    private func addFirstSuggestion() {
-        if let first = suggestions.first {
-            add(first.id)
-        } else if !query.isEmpty {
-            add(store.addProject(name: query, space: ui.space ?? .personal).id)
+    /// Opens the editor, so the new project gets its name, space, colour and icon before it exists.
+    private func startCreating(_ name: String) {
+        withAnimation(Motion.snappy) {
+            newProject = Project(name: name, space: ui.space ?? .personal)
         }
     }
 
-    private func suggestionRow(icon: String, text: String, detail: String, accent: Bool = false, tint: Color? = nil, action: @escaping () -> Void) -> some View {
-        SuggestionRow(icon: icon, text: text, detail: detail, accent: accent, tint: tint, action: action)
+    private func finishCreating() {
+        guard let draft = newProject else { return }
+        let project = store.createProject(draft)
+        withAnimation(Motion.snappy) {
+            newProject = nil
+            if !task.projectIDs.contains(project.id) { task.projectIDs.append(project.id) }
+        }
     }
 
     // MARK: Helpers
@@ -533,32 +543,157 @@ struct TaskFormView: View {
     }
 }
 
-private struct SuggestionRow: View {
-    let icon: String
-    let text: String
-    let detail: String
-    let accent: Bool
-    let tint: Color?
+/// "+ Añadir" in the projects row: a search over every project, grouped by space, where a click
+/// adds or removes one and anything typed that does not exist yet can be created.
+private struct AddProjectButton: View {
+    @Binding var selected: [UUID]
+    let create: (String) -> Void
+    @State private var open = false
+    @State private var hovering = false
+
+    var body: some View {
+        Button { open = true } label: {
+            Label("Añadir", systemImage: "plus")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(open ? Palette.onAccent : Palette.textPrimary)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Capsule().fill(open ? Palette.accent : (hovering ? Palette.cardHover : Palette.control)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityLabel("Añadir proyecto")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            ProjectSearch(selected: $selected) { name in
+                open = false
+                create(name)
+            }
+            .presentationBackground(Palette.panel)
+        }
+    }
+}
+
+private struct ProjectSearch: View {
+    @Binding var selected: [UUID]
+    let create: (String) -> Void
+    @EnvironmentObject private var store: Store
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private var query: String { text.trimmingCharacters(in: .whitespaces) }
+
+    private var matches: [Project] {
+        store.projects
+            .filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var canCreate: Bool {
+        !query.isEmpty && !store.projects.contains { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.textSecondary)
+                    .accessibilityHidden(true)
+                TextField("Buscar o crear proyecto", text: $text)
+                    .textFieldStyle(.plain)
+                    .font(.wBody)
+                    .foregroundStyle(Palette.textPrimary)
+                    .focused($focused)
+                    .onSubmit(submit)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(Capsule().fill(Palette.control))
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(Space.allCases) { space in
+                        let projects = matches.filter { $0.space == space }
+                        if !projects.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(space.label, systemImage: space.symbol)
+                                    .font(.wCaptionStrong)
+                                    .foregroundStyle(Palette.textSecondary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.bottom, 2)
+                                    .accessibilityAddTraits(.isHeader)
+                                ForEach(projects) { project in
+                                    ProjectChoice(project: project, on: selected.contains(project.id)) { toggle(project.id) }
+                                }
+                            }
+                        }
+                    }
+                    if matches.isEmpty && !canCreate {
+                        Text("Sin proyectos").font(.wBody).foregroundStyle(Palette.textSecondary).padding(.horizontal, 10)
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            .frame(maxHeight: 260)
+            .fixedSize(horizontal: false, vertical: true)
+
+            if canCreate {
+                Button { create(query) } label: {
+                    Label("Crear «\(query)»", systemImage: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))
+            }
+        }
+        .padding(10)
+        .frame(width: 300)
+        .onAppear { focused = true }
+    }
+
+    private func toggle(_ id: UUID) {
+        withAnimation(Motion.snappy) {
+            if let i = selected.firstIndex(of: id) { selected.remove(at: i) } else { selected.append(id) }
+        }
+        text = ""
+    }
+
+    /// Return adds the first project found, or creates the one typed.
+    private func submit() {
+        if let first = matches.first(where: { !selected.contains($0.id) }) { toggle(first.id) }
+        else if canCreate { create(query) }
+    }
+}
+
+private struct ProjectChoice: View {
+    let project: Project
+    let on: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(tint ?? (accent ? Palette.accentText : Palette.textPrimary)).frame(width: 16)
-                Text(text).lineLimit(1)
-                Spacer()
-                Text(detail).font(.wCaption).foregroundStyle(Palette.textSecondary)
+                ProjectIcon(project: project, size: 13).frame(width: 18)
+                Text(project.name).font(.wBody).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                Spacer(minLength: 8)
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Palette.accent)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
             }
-            .font(.wBody)
-            .foregroundStyle(accent ? Palette.accentText : Palette.textPrimary)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Palette.cardHover : .clear))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.cardHover : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onHover { hovering = $0 }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -575,7 +710,7 @@ struct VoiceNoteField: View {
     @ObservedObject var recorder: AudioRecorder
     @EnvironmentObject private var store: Store
     @ObservedObject private var player = AudioPlayback.shared
-    @State private var permissionDenied = false
+    @EnvironmentObject private var ui: UIState
 
     var body: some View {
         ZStack {
@@ -587,7 +722,7 @@ struct VoiceNoteField: View {
                 Button {
                     Task {
                         let ok = await recorder.start(in: store.audioDirectory)
-                        permissionDenied = !ok
+                        if !ok { askForMicrophone() }
                     }
                 } label: {
                     HStack(spacing: 8) {
@@ -611,13 +746,15 @@ struct VoiceNoteField: View {
         .animation(Motion.spring, value: audio)
         // Recording reached the 5-minute limit: keep what was recorded.
         .onReceive(recorder.$autoStopped.compactMap { $0 }) { audio = $0 }
-        .alert("Kubo no puede usar el micrófono", isPresented: $permissionDenied) {
-            Button("Abrir Ajustes") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Comprueba que hay un micrófono disponible y que Kubo tiene permiso en Ajustes del Sistema › Privacidad y seguridad › Micrófono.")
+    }
+
+    private func askForMicrophone() {
+        ui.confirmation = Confirmation(
+            title: String(localized: "Kubo no puede usar el micrófono"),
+            message: String(localized: "Comprueba que hay un micrófono disponible y que Kubo tiene permiso en Ajustes del Sistema › Privacidad y seguridad › Micrófono."),
+            action: String(localized: "Abrir Ajustes")
+        ) {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
         }
     }
 
@@ -652,7 +789,7 @@ struct VoiceNoteField: View {
                 Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 24))
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Palette.accent)
+                    .foregroundStyle(Palette.onAccent, Palette.accent)
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(PressStyle())

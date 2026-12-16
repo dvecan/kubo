@@ -1,85 +1,90 @@
 # Kubo
 
-Kubo es una app de tareas para macOS que vive en un borde de la pantalla. Se abre al iniciar sesión como una pestaña pequeña; al hacer clic se despliega un panel con la semana de lunes a domingo y las tareas del día que elijas.
+Kubo is a to-do app for macOS that lives on an edge of the screen. It starts at login as a small tab. Click it and it opens a panel with the week, Monday to Sunday, and the tasks of the day you pick.
 
-## Qué hace
+## What it does
 
-- **Pestaña en el borde.** Arrástrala al borde izquierdo, derecho o inferior y a cualquier altura: al acercarla, el borde la atrae y se funde con él. Recuerda dónde la dejaste y muestra cuántas tareas te quedan hoy.
-- **Semana de un vistazo.** Cada día marca con puntos las prioridades pendientes. Al elegir un día, la lista muestra solo sus tareas. «s/f» agrupa las tareas sin fecha.
-- **Tareas completas.** Prioridad (alta, media, baja), día y hora opcionales, notas, notas de voz, enlaces y archivos adjuntos (se copian dentro de Kubo).
-- **Proyectos y espacios.** Cada proyecto pertenece a Trabajo o a Personal y tiene su color e icono, que eliges en el filtro de proyectos. Filtra por espacio con un clic, busca entre decenas de proyectos (⌘P) y saca al borde de la pantalla los que más uses, cada uno con su pestaña.
-- **Pestaña siempre a mano.** Al pasar por encima de una pestaña aparece «+» para crear una tarea al momento.
-- **Historial.** «Tareas completadas», en el menú ⋯, las agrupa por día y por proyecto, con buscador.
-- **Recordatorios.** Una notificación de macOS a la hora elegida, con las acciones «Completar» y «Posponer 10 min».
-- **Hecha para macOS.** Modo claro, oscuro o el del sistema, y animaciones que respetan «Reducir movimiento» y «Reducir transparencia». El texto cumple el contraste WCAG 2.2 AA.
-- **En tu idioma.** Castellano, català e inglés, según el idioma de macOS.
+- **A tab on the edge.** Drag it to the left, right or bottom edge, at any height: as it gets close, the edge pulls it in and it blends with it. It remembers where you left it and shows how many tasks you have left today.
+- **The week at a glance.** Each day shows dots for its pending priorities. Pick a day and the list shows only its tasks. The tray icon, next to ⋯, opens the tasks with no date.
+- **Nothing gets left behind.** Unfinished tasks from past days move to today on their own. Hover over a dated task to see Postpone, to move it to another day or leave it without a date.
+- **Search.** The magnifier, next to ⋯, searches every task by title, notes or project (⌘F).
+- **Complete tasks.** Priority (high, medium, low), optional day and time, notes, voice notes, links and attachments (copied into Kubo). Drop files or screenshots anywhere on the form to attach them. To complete a task from its details, hold the button down for 3 seconds.
+- **Projects and spaces.** Each project belongs to Work or Personal and has its own colour and icon. Double-click a project's name in the list to edit it, or use ⋯ › Manage projects. Filter by space with one click and search among dozens of projects (⌘P).
+- **Projects on the edge.** Pin the projects you use most, from Manage projects or with the pin next to their name in the list. Each gets its own tab and panel, which keeps its own state, apart from the main panel. Unpin it from its panel.
+- **A tab always at hand.** Hover over a tab and a «+» appears to create a task right away.
+- **History.** Completed tasks, in the ⋯ menu, are grouped by day and by project, with search.
+- **Reminders.** A macOS notification at the chosen time, with Complete and Snooze 10 min actions.
+- **Made for macOS.** A dark theme in Kubo's colours, with animations that respect Reduce Motion. Text meets WCAG 2.2 AA contrast.
+- **In your language.** Spanish, Catalan and English. It follows macOS by default; change it in ⋯ › Language (Kubo restarts).
 
-### Atajos
+### Shortcuts
 
-| Atajo | Acción |
+| Shortcut | Action |
 |---|---|
-| ⌘N | Nueva tarea |
-| ⌘↩ | Guardar tarea |
-| ⌘P | Filtrar por proyecto |
-| ⌘T | Ir a hoy |
-| Esc | Cerrar el formulario o el panel |
+| ⌘N | New task (new project in Manage projects) |
+| ⌘↩ | Save task |
+| ⌘P | Filter by project |
+| ⌘F | Search |
+| ⌘T | Go to today |
+| Esc | Close the form, the search, the current page or the panel |
 
-## Tus datos
+## Your data
 
-Todo se guarda en tu Mac, en `~/Library/Application Support/Kubo`:
+Everything is stored on your Mac, in `~/Library/Application Support/Kubo`:
 
-- `kubo.json`: tareas y proyectos.
-- `Audio/`: notas de voz.
-- `Files/`: archivos adjuntos.
-- `Backups/`: una copia diaria de `kubo.json` (se guardan las últimas 7).
+- `kubo.json`: tasks and projects.
+- `Audio/`: voice notes.
+- `Files/`: attachments.
+- `Backups/`: a daily copy of `kubo.json` (the last 7 are kept).
 
-Esa carpeta está fuera de la app, así que reinstalar o actualizar Kubo no borra nada. Las versiones nuevas leen los datos de las anteriores. Si `kubo.json` se estropea, Kubo lo aparta y recupera la última copia buena.
+That folder is outside the app, so reinstalling or updating Kubo deletes nothing. New versions read the data of older ones. If `kubo.json` gets corrupted, Kubo sets it aside and restores the last good copy.
 
-«Borrar todo», en el menú ⋯, elimina tareas, proyectos, notas de voz y copias. Pide confirmación dos veces.
+Delete everything…, in the ⋯ menu, removes tasks, projects, voice notes and backups. It asks twice.
 
-## Compilar
+## Build
 
-Necesitas macOS 14 o posterior y las herramientas de línea de comandos de Xcode (Swift 5.10 o posterior).
+You need macOS 14 or later and the Xcode command line tools (Swift 5.10 or later).
 
 ```bash
 scripts/build-app.sh
 ```
 
-Crea `build/Kubo.app`. Para instalarla en `~/Applications` y abrirla:
+This creates `build/Kubo.app`. To install it in `~/Applications` and open it:
 
 ```bash
 scripts/build-app.sh --install
 ```
 
-La primera vez que se abre desde una carpeta de aplicaciones, Kubo se añade a los ítems de inicio de sesión. Puedes desactivarlo en el menú ⋯.
+The first time it opens from an applications folder, Kubo adds itself to the login items. You can turn this off in the ⋯ menu.
 
-La app se firma en local (ad hoc). Para distribuirla a otras personas habría que firmarla con un Developer ID y notarizarla.
+The app is signed locally (ad hoc). To distribute it, it would need a Developer ID signature and notarization.
 
-### Desarrollo
+### Development
 
 ```bash
 swift build
+swift test
 CONFIG=debug scripts/build-app.sh && build/Kubo.app/Contents/MacOS/Kubo --demo --open
 ```
 
-- `--demo` usa datos de ejemplo en una carpeta temporal y no toca tus tareas ni tus recordatorios. `scripts/demo.sh` cierra tu Kubo, abre la instalada en modo demo y la vuelve a abrir al salir.
-- `--open` abre el panel al arrancar.
-- `--snapshots <carpeta>` (solo en debug) guarda capturas de cada pantalla en modo claro y oscuro, y cierra la app.
+- `--demo` uses sample data in a temporary folder and leaves your tasks and reminders alone. `scripts/demo.sh` quits your Kubo, opens the installed one in demo mode and reopens yours when you quit.
+- `--open` opens the panel at launch.
+- `--snapshots <folder>` (debug only) saves a screenshot of each screen and quits.
 
-## Estructura
+## Structure
 
 ```
 Sources/Kubo/
-  App/        arranque, menú y coordinación de ventanas
-  Model/      tareas, proyectos, calendario y guardado
-  Windows/    pestaña del borde y panel
-  Views/      vistas SwiftUI y colores del diseño
-  Services/   notas de voz, recordatorios e inicio de sesión
-Resources/    Info.plist y traducciones (es, ca, en)
-Tests/        pruebas
-scripts/      compilación del .app, icono y modo demo
+  App/        launch, menu, language and window coordination
+  Model/      tasks, projects, calendar and storage
+  Windows/    edge tab and panel
+  Views/      SwiftUI views and design colours
+  Services/   voice notes, reminders and login item
+Resources/    Info.plist and translations (es, ca, en)
+Tests/        tests
+scripts/      .app build, icon and demo mode
 ```
 
-## Licencia
+## License
 
 [MIT](LICENSE)

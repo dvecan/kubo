@@ -6,19 +6,13 @@ struct WeekStrip: View {
     @Namespace private var selectionNS
 
     var body: some View {
-        HStack(spacing: 0) {
-            ZStack {
-                days
-                    .id(ui.weekStart)
-                    .transition(weekTransition)
-            }
-            .clipped()
-            Rectangle().fill(Palette.separator).frame(width: 0.5, height: 34).padding(.horizontal, 4)
-            UndatedCell(priorities: priorities(store.tasks(for: .undated, done: false, ui: ui)),
-                        selected: ui.selection == .undated, namespace: selectionNS) {
-                withAnimation(Motion.snappy) { ui.selection = .undated }
-            }
+        // Undated tasks live in the tray button of the header.
+        ZStack {
+            days
+                .id(ui.weekStart)
+                .transition(weekTransition)
         }
+        .clipped()
     }
 
     private var days: some View {
@@ -53,7 +47,7 @@ private struct Dots: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(priorities, id: \.self) { p in
-                Circle().fill(p.color).frame(width: 4, height: 4).transition(.scale.combined(with: .opacity))
+                Circle().fill(p.color).frame(width: 4, height: 4).transition(.scale(scale: 0.5).combined(with: .opacity))
             }
         }
         .frame(height: 4)
@@ -115,7 +109,7 @@ private struct DayCell: View {
     }
 
     private var numberColor: Color {
-        if selected { return isToday ? .white : Palette.panel }
+        if selected { return isToday ? Palette.onToday : Palette.panel }
         if isToday { return Palette.today }
         return isPast ? Palette.textTertiary : Palette.textPrimary
     }
@@ -127,38 +121,113 @@ private struct DayCell: View {
     }
 }
 
-private struct UndatedCell: View {
-    let priorities: [Priority]
+/// A month to pick a day from, drawn like the week strip: today in the accent colour, the chosen day
+/// in a filled circle. Days before `from`, if given, cannot be picked.
+struct MonthCalendar: View {
+    let selected: Date?
+    var from: Date? = nil
+    let pick: (Date) -> Void
+    /// First day of the month shown.
+    @State private var month: Date
+
+    init(selected: Date?, from: Date? = nil, pick: @escaping (Date) -> Void) {
+        self.selected = selected
+        self.from = from
+        self.pick = pick
+        _month = State(initialValue: Self.firstOfMonth(selected ?? from ?? Cal.today))
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 2) {
+                Text(Cal.monthTitle(month))
+                    .font(.wHeadline)
+                    .padding(.leading, 4)
+                    .foregroundStyle(Palette.textPrimary)
+                    .contentTransition(.opacity)
+                Spacer()
+                IconButton(symbol: "chevron.left", label: "Mes anterior") { shift(-1) }
+                    .disabled(from.map { month <= Self.firstOfMonth($0) } ?? false)
+                IconButton(symbol: "chevron.right", label: "Mes siguiente") { shift(1) }
+            }
+            HStack(spacing: 0) {
+                ForEach(Cal.letters.indices, id: \.self) { i in
+                    Text(Cal.letters[i])
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
+                ForEach(days, id: \.self) { day in
+                    if Cal.cal.isDate(day, equalTo: month, toGranularity: .month) {
+                        MonthDay(day: day, selected: day == selected, enabled: from.map { day >= $0 } ?? true) { pick(day) }
+                    } else {
+                        Color.clear.frame(height: 36)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.card))
+    }
+
+    /// Whole weeks, Monday first, that cover the month.
+    private var days: [Date] {
+        let start = Cal.startOfWeek(month)
+        let next = Cal.cal.date(byAdding: .month, value: 1, to: month)!
+        let count = (Cal.cal.dateComponents([.day], from: start, to: next).day! + 6) / 7 * 7
+        return (0..<count).map { Cal.add(days: $0, to: start) }
+    }
+
+    private func shift(_ months: Int) {
+        withAnimation(Motion.snappy) { month = Cal.cal.date(byAdding: .month, value: months, to: month)! }
+    }
+
+    private static func firstOfMonth(_ date: Date) -> Date {
+        Cal.cal.date(from: Cal.cal.dateComponents([.year, .month], from: date))!
+    }
+}
+
+private struct MonthDay: View {
+    let day: Date
     let selected: Bool
-    let namespace: Namespace.ID
+    let enabled: Bool
     let action: () -> Void
     @State private var hovering = false
 
+    private var isToday: Bool { day == Cal.today }
+
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 5) {
-                Text("s/f").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary)
-                Image(systemName: "tray")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(selected ? Palette.panel : Palette.textPrimary)
-                    .frame(width: 32, height: 32)
-                    .background {
-                        if selected {
-                            SelectionCircle(today: false, namespace: namespace)
-                        } else if hovering {
-                            Circle().fill(Palette.cardHover)
-                        }
+            Text("\(Cal.cal.component(.day, from: day))")
+                .font(.system(size: 16, weight: isToday || selected ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .frame(width: 36, height: 36)
+                .background {
+                    if selected {
+                        Circle().fill(Palette.accent)
+                    } else if hovering && enabled {
+                        Circle().fill(Palette.cardHover)
                     }
-                Dots(priorities: priorities)
-            }
-            .frame(width: 44)
-            .contentShape(Rectangle())
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .disabled(!enabled)
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
-        .help("Sin fecha")
-        .accessibilityLabel("Tareas sin fecha")
+        .accessibilityLabel(isToday ? String(localized: "Hoy, \(Cal.weekdayLong(day))") : Cal.weekdayLong(day))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var color: Color {
+        if selected { return Palette.onAccent }
+        if !enabled { return Palette.textTertiary.opacity(0.45) }
+        return isToday ? Palette.today : Palette.textPrimary
     }
 }

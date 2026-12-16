@@ -103,6 +103,29 @@ final class KuboTests: XCTestCase {
         return dir
     }
 
+    /// A project's panel keeps its own filters and day; going back restores the Kubo panel's.
+    @MainActor
+    func testPanelStateIsRestoredWhole() {
+        let ui = UIState()
+        let project = UUID()
+        ui.space = .work
+        ui.projectFilter = [project]
+        ui.selection = .undated
+        ui.collapsed = [nil]
+        let kubo = ui.saved
+
+        ui.saved = UIState.Saved()
+        XCTAssertNil(ui.space)
+        XCTAssertTrue(ui.projectFilter.isEmpty)
+        XCTAssertEqual(ui.selection, .day(Cal.today))
+
+        ui.saved = kubo
+        XCTAssertEqual(ui.space, .work)
+        XCTAssertEqual(ui.projectFilter, [project])
+        XCTAssertEqual(ui.selection, .undated)
+        XCTAssertEqual(ui.collapsed, [nil])
+    }
+
     func testWeekTitle() {
         let dec14 = Cal.cal.date(from: DateComponents(year: 2026, month: 12, day: 14))!
         XCTAssertEqual(Cal.weekTitle(weekStart: dec14).range, "14 – 20 diciembre")
@@ -221,15 +244,61 @@ final class KuboTests: XCTestCase {
         let store = Store(demo: false, folder: dir)
         let p = store.addProject(name: "Casa", space: .personal)
         XCTAssertEqual(store.project(p.id)?.symbol, "person")
-        store.setStyle(p.id, colorIndex: 3, icon: "house")
+        var edited = p
+        edited.colorIndex = 3; edited.icon = "house"; edited.name = "  Hogar "
+        store.updateProject(edited)
         let again = Store(demo: false, folder: dir).project(p.id)
         XCTAssertEqual(again?.paletteIndex, 3)
         XCTAssertEqual(again?.symbol, "house")
+        XCTAssertEqual(again?.name, "Hogar")
 
         let old = try JSONDecoder().decode(Project.self, from: Data(#"{"name":"A","space":"work"}"#.utf8))
         XCTAssertNil(old.colorIndex)
         XCTAssertEqual(old.symbol, "briefcase")
         XCTAssertTrue(Palette.projectColors.indices.contains(Project(name: "X", space: .work, colorIndex: 99).paletteIndex))
+    }
+
+    @MainActor func testDeletingAProjectKeepsItsTasks() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let store = Store(demo: false, folder: dir)
+        let a = store.addProject(name: "A", space: .work), b = store.addProject(name: "B", space: .work)
+        store.upsert(TodoTask(title: "T", projectIDs: [a.id, b.id]))
+        XCTAssertEqual(store.taskCount(project: a.id), 1)
+        store.deleteProject(a.id)
+        XCTAssertNil(store.project(a.id))
+        XCTAssertEqual(store.tasks.map(\.projectIDs), [[b.id]])
+    }
+
+    @MainActor func testPostponeRollOverAndSearch() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let store = Store(demo: false, folder: dir)
+        let today = Cal.today, yesterday = Cal.add(days: -1, to: today)
+        let alarm = Cal.date(yesterday, minutes: 600)
+        let late = TodoTask(title: "Late", day: yesterday, reminder: .at(alarm))
+        let done = TodoTask(title: "Done late", day: yesterday, completedAt: Date())
+        let undated = TodoTask(title: "Someday", reminder: nil)
+        [late, done, undated].forEach(store.upsert)
+
+        // Pending past tasks come to today, with their fixed reminder; done and undated ones stay.
+        store.rollOver()
+        XCTAssertEqual(store.task(late.id)?.day, today)
+        XCTAssertEqual(store.task(late.id)?.reminder, .at(Cal.add(days: 1, to: alarm)))
+        XCTAssertEqual(store.task(done.id)?.day, yesterday)
+        XCTAssertNil(store.task(undated.id)?.day)
+
+        // Postponing to no date drops a "before" reminder, which needs a day.
+        var timed = TodoTask(title: "Timed", day: today, timeMinutes: 600, reminder: .before(minutes: 15))
+        store.upsert(timed)
+        store.move(timed.id, to: nil)
+        timed = try XCTUnwrap(store.task(timed.id))
+        XCTAssertNil(timed.day)
+        XCTAssertNil(timed.reminder)
+
+        // Pending first, then by day; empty query finds nothing.
+        XCTAssertEqual(store.search("late").map(\.title), ["Late", "Done late"])
+        XCTAssertTrue(store.search("  ").isEmpty)
     }
 
     /// Tabs fit their name, up to a limit.

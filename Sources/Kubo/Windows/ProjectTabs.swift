@@ -363,7 +363,7 @@ struct ProjectTabFace: View {
         HStack(spacing: 8) {
             Image(systemName: project.symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(project.tabColor)
+                .foregroundStyle(project.color)
             Text(ProjectTabs.shortName(project.name))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Palette.tabFg)

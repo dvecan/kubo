@@ -5,7 +5,6 @@ struct PanelRoot: View {
     @EnvironmentObject private var layout: PanelLayout
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var store: Store
-    @Environment(\.colorScheme) private var colorScheme
 
     private var shape: PanelMorphShape {
         PanelMorphShape(edge: layout.edge, from: layout.tabRect, progress: layout.progress)
@@ -15,26 +14,37 @@ struct PanelRoot: View {
         ZStack(alignment: .topLeading) {
             // Drawn shadow, only outside the panel, so nothing shows along the screen edge.
             shape.fill(Color.black)
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.2), radius: 16, x: 0, y: 6)
+                .shadow(color: .black.opacity(0.55), radius: 16, x: 0, y: 6)
                 .padding(layout.margins)
                 .mask(OutsideShape(inner: shape, insets: layout.margins).fill(style: FillStyle(eoFill: true)))
                 .opacity(Double(Self.ramp(layout.progress, 0, 0.4)))
                 .allowsHitTesting(false)
-            panel.padding(layout.margins)
+            GeometryReader { geo in
+                let puff = layout.puff
+                ZStack(alignment: .topLeading) {
+                    panel
+                        // The tab swells, blurs and fades from its own centre…
+                        .scaleEffect(1 + 0.35 * puff, anchor: UnitPoint(x: layout.tabRect.midX / max(1, geo.size.width),
+                                                                        y: layout.tabRect.midY / max(1, geo.size.height)))
+                        .blur(radius: 8 * puff)
+                        .opacity(Double(1 - puff))
+                    // …while a few wisps fly off it.
+                    if puff > 0 {
+                        PuffCloud(progress: puff)
+                            .position(x: layout.tabRect.midX, y: layout.tabRect.midY)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
+            .padding(layout.margins)
         }
     }
 
     private var panel: some View {
         let p = layout.progress
         return ZStack(alignment: .topLeading) {
-            // Starts as the black tab and turns into the panel colour as it grows.
+            // The same brown as the tab, so it grows without a colour change.
             shape.fill(Palette.panel)
-            shape.fill(Palette.tabBg).opacity(Double(1 - Self.ramp(p, 0.15, 0.75)))
-            // Soft hairline instead of a hard border.
-            // Light mode only: on the black panel any light edge would read as a grey line.
-            if colorScheme == .light {
-                shape.openOutline.stroke(Palette.hairline, lineWidth: 0.5)
-            }
 
             ZStack {
                 if let draft = ui.draft {
@@ -47,6 +57,16 @@ struct PanelRoot: View {
                 } else if ui.showHistory {
                     CompletedHistoryView()
                         .transition(Motion.slide(.trailing))
+                } else if ui.showProjects {
+                    ProjectsManagerView()
+                        .transition(Motion.slide(.trailing))
+                } else if ui.selection == .undated && ui.search == nil {
+                    // Its own page, without the logo or the week: the header comes from TaskList.
+                    VStack(spacing: 20) {
+                        TaskList()
+                        NewTaskBar()
+                    }
+                    .transition(Motion.slide(.trailing))
                 } else {
                     PanelContent()
                         .transition(Motion.slide(.leading))
@@ -59,6 +79,17 @@ struct PanelRoot: View {
             .opacity(Double(Self.ramp(p, 0.4, 0.9)))
             .offset(contentOffset(p))
             .clipShape(shape)
+
+            if let confirmation = ui.confirmation {
+                ZStack {
+                    Color.black.opacity(0.5)
+                        .onTapGesture { ui.confirmation = nil }
+                    ConfirmationCard(confirmation: confirmation)
+                        .padding(layout.insets)
+                }
+                .clipShape(shape)
+                .transition(.opacity)
+            }
 
             // The tab's face, fading as the tab becomes the panel.
             Group {
@@ -73,10 +104,12 @@ struct PanelRoot: View {
                 .opacity(Double(1 - Self.ramp(p, 0, 0.25)))
                 .allowsHitTesting(false)
 
-            // Esc closes the form, then the details, then the completed list, then the panel.
+            // Esc closes the form, then the details, then the completed list or the projects, then the panel.
             Button("") {
-                if ui.draft != nil { ui.draft = nil } else if ui.detail != nil { ui.detail = nil }
-                else if ui.showHistory { ui.showHistory = false } else { close() }
+                if ui.confirmation != nil { ui.confirmation = nil } else if ui.draft != nil { ui.draft = nil } else if ui.detail != nil { ui.detail = nil }
+                else if ui.showHistory { ui.showHistory = false } else if ui.showProjects { ui.showProjects = false }
+                else if ui.selection == .undated && ui.search == nil { withAnimation(Motion.spring) { ui.goToday() } }
+                else if ui.search != nil { withAnimation(Motion.snappy) { ui.search = nil } } else { close() }
             }
             .keyboardShortcut(.cancelAction)
             .opacity(0)
@@ -85,6 +118,8 @@ struct PanelRoot: View {
         }
         .animation(Motion.spring, value: ui.draft?.id)
         .animation(Motion.spring, value: ui.detail)
+        .animation(Motion.spring, value: ui.selection == .undated)
+        .animation(Motion.snappy, value: ui.confirmation != nil)
         // No keyboard focus ring on the buttons when the panel opens.
         .focusEffectDisabled()
     }
@@ -106,6 +141,29 @@ struct PanelRoot: View {
     static func ramp(_ x: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat {
         let t = min(1, max(0, (x - a) / (b - a)))
         return t * t * (3 - 2 * t)
+    }
+}
+
+/// Wisps of the tab's colour flying out and fading, for a tab that vanishes in a puff.
+private struct PuffCloud: View, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<9) { i in
+                let angle = Double(i) / 9 * 2 * .pi + 0.3
+                let reach = 14 + 34 * progress * (i.isMultiple(of: 2) ? 1 : 0.7)
+                Circle()
+                    .fill(Palette.tabBg)
+                    .frame(width: 12 * (1 - progress) + 3, height: 12 * (1 - progress) + 3)
+                    .offset(x: cos(angle) * reach, y: sin(angle) * reach)
+            }
+        }
+        .opacity(Double(1 - progress))
     }
 }
 
@@ -135,16 +193,6 @@ struct PanelMorphShape: Shape {
     var edge: ScreenEdge
     var from: CGRect
     var progress: CGFloat
-    /// Leave out the side along the screen edge.
-    var open = false
-
-    /// The same outline without the side along the screen edge, for the hairline.
-    var openOutline: PanelMorphShape {
-        var copy = self
-        copy.open = true
-        return copy
-    }
-
     var animatableData: CGFloat {
         get { progress }
         set { progress = newValue }
@@ -165,8 +213,7 @@ struct PanelMorphShape: Shape {
                              height: lerp(start.height, rect.height, ty))
         return NotchShape(edge: edge,
                           radius: lerp(TabController.cornerRadius, PanelLayout.radius, across),
-                          flare: lerp(TabController.flare, PanelLayout.flare, along),
-                          open: open)
+                          flare: lerp(TabController.flare, PanelLayout.flare, along))
             .path(in: current)
     }
 }
@@ -178,8 +225,14 @@ struct PanelContent: View {
     var body: some View {
         VStack(spacing: 20) {
             PanelHeader()
-            WeekStrip()
-            TaskList()
+            if let query = ui.search, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                SearchResults(query: query).transition(.opacity)
+            } else {
+                WeekStrip()
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.card))
+                TaskList()
+            }
             NewTaskBar()
         }
     }
@@ -215,20 +268,31 @@ struct NewTaskBar: View {
 struct PanelHeader: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var ui: UIState
-    @AppStorage("appearance") private var appearance = Appearance.system.rawValue
+    @EnvironmentObject private var layout: PanelLayout
     @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var moreOpen = false
 
     var body: some View {
         let title = Cal.weekTitle(weekStart: ui.weekStart)
-        VStack(spacing: 16) {
-            HStack {
-                KuboWordmark(horizontal: true)
-                    .fill(Palette.textPrimary)
-                    .frame(width: 61, height: 19.4)
-                    .accessibilityLabel("Kubo")
-                Spacer()
-                moreMenu
+        VStack(spacing: 24) {
+            HStack(spacing: 8) {
+                // Opened from a project's tab: that project, and only a way to take it off the edge.
+                if let project = layout.project.flatMap({ store.project($0.id) }) {
+                    ProjectIcon(project: project, size: 16)
+                    Text(project.name)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                    Spacer()
+                    IconButton(symbol: "pin.slash", label: "Quitar del borde") {
+                        layout.closeInPuff()  // first, while its tab is still there to shrink into
+                        store.toggleDocked(project.id)
+                    }
+                } else {
+                    mainBar
+                }
             }
+            .animation(Motion.snappy, value: ui.search == nil)
             HStack(alignment: .center) {
                 (Text(title.range).font(.system(size: 24, weight: .bold)).foregroundColor(Palette.textPrimary)
                  + Text(" \(title.year)").font(.system(size: 24, weight: .regular)).foregroundColor(Palette.textSecondary))
@@ -250,42 +314,80 @@ struct PanelHeader: View {
         }
     }
 
-    private var moreMenu: some View {
-        IconButton(symbol: "ellipsis", label: "Más opciones") { showMoreMenu() }
+    /// Logo, search, tasks with no date and the "…" menu.
+    @ViewBuilder
+    private var mainBar: some View {
+        if ui.search != nil {
+            SearchField().transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .trailing)))
+        } else {
+            KuboWordmark(horizontal: true)
+                .fill(Palette.accent)
+                .frame(width: 61, height: 19.4)
+                .accessibilityLabel("Kubo")
+            Spacer()
+            IconButton(symbol: "magnifyingglass", label: "Buscar") {
+                withAnimation(Motion.snappy) { ui.search = "" }
+            }
+            .keyboardShortcut("f", modifiers: .command)
+        }
+        IconButton(symbol: "tray", label: "Ver tareas sin fecha") {
+            withAnimation(Motion.spring) {
+                ui.search = nil
+                ui.selection = .undated
+            }
+        }
+        moreMenu
     }
 
-    /// A native menu, opened under the pointer.
-    private func showMoreMenu() {
-        let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: String(localized: "Tareas completadas")) {
-            withAnimation(Motion.spring) { ui.showHistory = true }
-        })
-        menu.addItem(.separator())
-        let login = ClosureMenuItem(title: String(localized: "Abrir al iniciar sesión")) {
-            LoginItem.set(!LoginItem.isEnabled)
-            launchAtLogin = LoginItem.isEnabled
-        }
-        login.state = LoginItem.isEnabled ? .on : .off
-        menu.addItem(login)
-
-        let appearanceItem = NSMenuItem(title: String(localized: "Apariencia"), action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        for option in Appearance.allCases {
-            let item = ClosureMenuItem(title: option.label) {
-                appearance = option.rawValue
-                AppDelegate.shared.applyAppearance()
+    /// In the panel's style, like the chips' lists.
+    private var moreMenu: some View {
+        IconButton(symbol: "ellipsis", label: "Más opciones") { moreOpen = true }
+            .popover(isPresented: $moreOpen, arrowEdge: .bottom) {
+                VStack(spacing: 2) {
+                    item(String(localized: "Tareas completadas")) { withAnimation(Motion.spring) { ui.showHistory = true } }
+                    item(String(localized: "Gestionar proyectos")) { withAnimation(Motion.spring) { ui.showProjects = true } }
+                    Divider().overlay(Palette.separator).padding(.vertical, 4)
+                    setting("Abrir al iniciar sesión") {
+                        Toggle("Abrir al iniciar sesión", isOn: Binding(
+                            get: { launchAtLogin },
+                            set: { LoginItem.set($0); launchAtLogin = LoginItem.isEnabled }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(Palette.switchOn)
+                    }
+                    setting("Idioma") {
+                        let chosen = AppLanguage.current.map { String($0.prefix(2)) }
+                        ChipMenu(label: "Idioma",
+                                 title: AppLanguage.options.first { $0.code == chosen }?.name ?? AppLanguage.options[0].name,
+                                 options: AppLanguage.options.map { option in
+                                     .init(title: option.name, selected: option.code == chosen) { AppLanguage.set(option.code) }
+                                 })
+                    }
+                    Divider().overlay(Palette.separator).padding(.vertical, 4)
+                    item(String(localized: "Borrar todo…")) { confirmDeleteEverything() }
+                    item(String(localized: "Salir de Kubo")) { NSApp.terminate(nil) }
+                }
+                .padding(6)
+                .frame(width: 260)
+                .presentationBackground(Palette.panel)
             }
-            item.state = appearance == option.rawValue ? .on : .off
-            sub.addItem(item)
-        }
-        appearanceItem.submenu = sub
-        menu.addItem(appearanceItem)
+    }
 
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: String(localized: "Borrar todo…")) { confirmDeleteEverything() })
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: String(localized: "Salir de Kubo")) { NSApp.terminate(nil) })
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    private func item(_ title: String, _ action: @escaping () -> Void) -> some View {
+        // After the popover closes, so an alert or a new page doesn't open under it.
+        ListRow(title: title, selected: false) { moreOpen = false; DispatchQueue.main.async(execute: action) }
+    }
+
+    private func setting(_ title: LocalizedStringKey, @ViewBuilder control: () -> some View) -> some View {
+        HStack {
+            Text(title).font(.system(size: 14)).foregroundStyle(Palette.textPrimary)
+            Spacer()
+            control()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 30)
     }
 
     /// Two confirmations in a row before anything is deleted.
@@ -437,19 +539,39 @@ struct FilterButton: View {
     }
 }
 
-/// NSMenuItem that runs a closure.
-final class ClosureMenuItem: NSMenuItem {
-    private let handler: () -> Void
+/// The question of a `Confirmation`, in the panel's style.
+private struct ConfirmationCard: View {
+    let confirmation: Confirmation
+    @EnvironmentObject private var ui: UIState
 
-    init(title: String, handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(confirmation.title)
+                .font(.wHeadline)
+                .foregroundStyle(Palette.textPrimary)
+            Text(confirmation.message)
+                .font(.wBody)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Cancelar") { ui.confirmation = nil }
+                    .buttonStyle(CapsuleButtonStyle(prominent: false, wide: true))
+                Button(confirmation.action) {
+                    ui.confirmation = nil
+                    confirmation.run()
+                }
+                .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))
+            }
+            .padding(.top, 12)
+        }
+        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.panel))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.card))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
     }
-
-    required init(coder: NSCoder) { fatalError("not used") }
-
-    @objc private func run() { handler() }
 }
 
 /// "Tarea eliminada · Deshacer" for a few seconds after a delete; ⌘Z does the same outside the form.
@@ -467,7 +589,7 @@ private struct UndoToast: View {
                     Button("Deshacer") { withAnimation(Motion.spring) { store.undoDelete() } }
                         .buttonStyle(PressStyle())
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.toastAction)
+                        .foregroundStyle(Palette.onAccent)
                         .keyboardShortcut(ui.draft == nil ? KeyboardShortcut("z", modifiers: .command) : nil)
                         .help("⌘Z")
                 }

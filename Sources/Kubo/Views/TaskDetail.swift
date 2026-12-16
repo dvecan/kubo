@@ -139,17 +139,21 @@ struct TaskDetailView: View {
                 .padding(.bottom, 4)
             }
             .scrollIndicators(.never)
+            .fadingBottomEdge()
 
-            HStack(spacing: 8) {
-                Spacer()
-                Button(task.isDone ? String(localized: "Marcar pendiente") : String(localized: "Completar")) {
-                    withAnimation(Motion.spring) { store.setDone(task.id, !task.isDone) }
-                }
-                .buttonStyle(CapsuleButtonStyle(prominent: false))
+            VStack(spacing: 8) {
                 Button("Editar") { ui.edit(task) }
-                    .buttonStyle(CapsuleButtonStyle(prominent: true))
+                    .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))
                     .keyboardShortcut("e", modifiers: .command)
                     .help("⌘E")
+                if task.isDone {
+                    Button("Marcar pendiente") { withAnimation(Motion.spring) { store.setDone(task.id, false) } }
+                        .buttonStyle(CapsuleButtonStyle(prominent: false, wide: true))
+                } else {
+                    HoldButton(title: String(localized: "Completar")) {
+                        withAnimation(Motion.spring) { store.setDone(task.id, true) }
+                    }
+                }
             }
         }
     }
