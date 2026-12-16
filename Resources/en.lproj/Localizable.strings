@@ -194,3 +194,6 @@
 "Ocultar pomodoro" = "Hide pomodoro";
 "Mostrar pomodoro" = "Show pomodoro";
 "Terminar foco" = "End focus";
+
+"Completada: %@" = "Completed: %@";
+"Tarea eliminada. ⌘Z para deshacer" = "Task deleted. ⌘Z to undo";

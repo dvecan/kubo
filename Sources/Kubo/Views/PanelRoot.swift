@@ -613,6 +613,7 @@ private struct UndoToast: View {
                 .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                 .transition(Motion.reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 .task(id: task.id) {
+                    AccessibilityNotification.Announcement(String(localized: "Tarea eliminada. ⌘Z para deshacer")).post()
                     try? await Task.sleep(for: .seconds(6))
                     withAnimation(Motion.spring) { store.forgetDeleted(task.id) }
                 }

@@ -78,6 +78,7 @@ final class PanelController {
         window.hasShadow = false
         window.isMovable = false
         window.hidesOnDeactivate = false
+        window.title = "Kubo"  // borderless, but VoiceOver still reads the window's name
         window.animationBehavior = .none
 
         layout.close = { [weak self] in self?.close() }

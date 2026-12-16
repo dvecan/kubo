@@ -194,3 +194,6 @@
 "Ocultar pomodoro" = "Amagar pomodoro";
 "Mostrar pomodoro" = "Mostrar pomodoro";
 "Terminar foco" = "Acabar focus";
+
+"Completada: %@" = "Completada: %@";
+"Tarea eliminada. ⌘Z para deshacer" = "Tasca eliminada. ⌘Z per desfer";

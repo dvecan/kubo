@@ -249,6 +249,8 @@ struct TaskRow: View {
             return
         }
         withAnimation(Motion.snappy) { completing = true }
+        // The row leaves the list, so VoiceOver would otherwise say nothing.
+        AccessibilityNotification.Announcement(String(localized: "Completada: \(task.title)")).post()
         DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0.1 : 0.55)) {
             withAnimation(Motion.spring) { store.setDone(task.id, true) }
         }

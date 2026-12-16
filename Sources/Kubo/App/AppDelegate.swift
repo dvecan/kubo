@@ -95,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LoginItem.enableOnFirstLaunch()
         }
 
+        HotKey.register { [weak self] in MainActor.assumeIsolated { self?.togglePanel() } }
+
         // The app starts collapsed: only the tab is shown.
         tab.show()
         refreshBadge()
