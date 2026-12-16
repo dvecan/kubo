@@ -197,3 +197,13 @@
 
 "Completada: %@" = "Completada: %@";
 "Tarea eliminada. ⌘Z para deshacer" = "Tasca eliminada. ⌘Z per desfer";
+
+"Atajos de teclado" = "Dreceres de teclat";
+"Abrir o cerrar el panel, desde cualquier app" = "Obrir o tancar el panell, des de qualsevol app";
+"Nueva tarea (o proyecto, en Gestionar proyectos)" = "Tasca nova (o projecte, a Gestionar projectes)";
+"Guardar la tarea" = "Desar la tasca";
+"Editar la tarea abierta" = "Editar la tasca oberta";
+"Filtrar por proyecto" = "Filtrar per projecte";
+"Ir a hoy" = "Anar a avui";
+"Deshacer el borrado de una tarea" = "Desfer l'esborrat d'una tasca";
+"Cerrar el formulario, la búsqueda, la página o el panel" = "Tancar el formulari, la cerca, la pàgina o el panell";

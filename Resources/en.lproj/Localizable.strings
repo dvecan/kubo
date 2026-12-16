@@ -197,3 +197,13 @@
 
 "Completada: %@" = "Completed: %@";
 "Tarea eliminada. ⌘Z para deshacer" = "Task deleted. ⌘Z to undo";
+
+"Atajos de teclado" = "Keyboard shortcuts";
+"Abrir o cerrar el panel, desde cualquier app" = "Open or close the panel, from any app";
+"Nueva tarea (o proyecto, en Gestionar proyectos)" = "New task (or project, in Manage projects)";
+"Guardar la tarea" = "Save the task";
+"Editar la tarea abierta" = "Edit the open task";
+"Filtrar por proyecto" = "Filter by project";
+"Ir a hoy" = "Go to today";
+"Deshacer el borrado de una tarea" = "Undo a task's deletion";
+"Cerrar el formulario, la búsqueda, la página o el panel" = "Close the form, the search, the page or the panel";

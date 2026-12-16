@@ -274,6 +274,7 @@ struct PanelHeader: View {
     @EnvironmentObject private var layout: PanelLayout
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var moreOpen = false
+    @State private var shortcutsOpen = false
     @AppStorage(PomodoroTab.shownKey) private var showPomodoro = true
 
     var body: some View {
@@ -360,6 +361,7 @@ struct PanelHeader: View {
                 VStack(spacing: 2) {
                     item(String(localized: "Tareas completadas")) { withAnimation(Motion.spring) { ui.showHistory = true } }
                     item(String(localized: "Gestionar proyectos")) { withAnimation(Motion.spring) { ui.showProjects = true } }
+                    item(String(localized: "Atajos de teclado")) { shortcutsOpen = true }
                     Divider().overlay(Palette.separator).padding(.vertical, 4)
                     setting("Abrir al iniciar sesión") {
                         Toggle("Abrir al iniciar sesión", isOn: Binding(
@@ -386,6 +388,11 @@ struct PanelHeader: View {
                 .padding(6)
                 .frame(width: 260)
                 .presentationBackground(Palette.panel)
+            }
+            .background {
+                Color.clear.popover(isPresented: $shortcutsOpen, arrowEdge: .bottom) {
+                    ShortcutsList().presentationBackground(Palette.panel)
+                }
             }
     }
 
@@ -550,6 +557,49 @@ struct FilterButton: View {
                 .environmentObject(store)
                 .environmentObject(ui)
         }
+    }
+}
+
+/// Every keyboard shortcut in Kubo, from the "…" menu.
+private struct ShortcutsList: View {
+    private let shortcuts: [(keys: String, action: LocalizedStringKey)] = [
+        ("⌃⌘K", "Abrir o cerrar el panel, desde cualquier app"),
+        ("⌘N", "Nueva tarea (o proyecto, en Gestionar proyectos)"),
+        ("⌘↩", "Guardar la tarea"),
+        ("⌘E", "Editar la tarea abierta"),
+        ("⌘F", "Buscar"),
+        ("⌘P", "Filtrar por proyecto"),
+        ("⌘T", "Ir a hoy"),
+        ("⌘Z", "Deshacer el borrado de una tarea"),
+        ("Esc", "Cerrar el formulario, la búsqueda, la página o el panel"),
+        ("⌘Q", "Salir de Kubo"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Atajos de teclado")
+                .font(.wHeadline)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+                ForEach(shortcuts.indices, id: \.self) { i in
+                    GridRow {
+                        Text(shortcuts[i].keys)
+                            .font(.system(size: 13 * Font.textScale, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.textPrimary)
+                            .gridColumnAlignment(.trailing)
+                        Text(shortcuts[i].action)
+                            .font(.system(size: 13 * Font.textScale))
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
     }
 }
 

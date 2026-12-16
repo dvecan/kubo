@@ -13,18 +13,19 @@ APP="build/Kubo.app"
 swift build -c "$CONFIG"
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 
-if [[ ! -f build/AppIcon.icns || assets/logo.svg -nt build/AppIcon.icns ]]; then
-    mkdir -p build
-    rm -rf build/AppIcon.iconset
-    swift scripts/make-icon.swift build/AppIcon.iconset
-    iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+# assets/AppIcon.icon is an Icon Composer icon with glass, shine and shadow off, so macOS 26 shows the logo flat.
+# actool also writes AppIcon.icns for older macOS. It needs Xcode, not just the command line tools.
+if [[ ! -f build/icon/Assets.car || -n "$(find assets/AppIcon.icon -newer build/icon/Assets.car)" ]]; then
+    rm -rf build/icon && mkdir -p build/icon
+    xcrun actool "$PWD/assets/AppIcon.icon" --compile "$PWD/build/icon" --app-icon AppIcon --platform macosx \
+        --minimum-deployment-target 14.0 --output-partial-info-plist "$PWD/build/icon/partial.plist" > /dev/null
 fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Kubo" "$APP/Contents/MacOS/Kubo"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp build/icon/AppIcon.icns build/icon/Assets.car "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 
 # Ad-hoc signature: enough to run locally, ask for notifications and use the microphone.

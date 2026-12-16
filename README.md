@@ -24,10 +24,15 @@ Kubo is a to-do app for macOS that lives on an edge of the screen. It starts at 
 | ⌃⌘K | Open or close the panel, from any app |
 | ⌘N | New task (new project in Manage projects) |
 | ⌘↩ | Save task |
+| ⌘E | Edit the open task |
 | ⌘P | Filter by project |
 | ⌘F | Search |
 | ⌘T | Go to today |
+| ⌘Z | Undo a task's deletion |
 | Esc | Close the form, the search, the current page or the panel |
+| ⌘Q | Quit Kubo |
+
+The same list is in ⋯ › Keyboard shortcuts.
 
 With VoiceOver, the tab reads as "Open Kubo", tasks have actions in the rotor (details, edit, postpone), and completing or deleting a task is announced.
 
@@ -46,7 +51,7 @@ Delete everything…, in the ⋯ menu, removes tasks, projects, voice notes and 
 
 ## Build
 
-You need macOS 14 or later and the Xcode command line tools (Swift 5.10 or later).
+You need macOS 14 or later and Xcode 26 or later, whose `actool` compiles the app icon (`assets/AppIcon.icon`).
 
 ```bash
 scripts/build-app.sh
