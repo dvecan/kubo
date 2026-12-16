@@ -244,6 +244,11 @@ struct TaskRow: View {
 
     /// Shows the check first, then lets the row leave the list.
     private func toggle() {
+        // A click while the check is still showing takes it back before the task is marked done.
+        if completing {
+            withAnimation(Motion.snappy) { completing = false }
+            return
+        }
         if task.isDone {
             withAnimation(Motion.spring) { store.setDone(task.id, false) }
             return
@@ -251,8 +256,13 @@ struct TaskRow: View {
         withAnimation(Motion.snappy) { completing = true }
         // The row leaves the list, so VoiceOver would otherwise say nothing.
         AccessibilityNotification.Announcement(String(localized: "Completada: \(task.title)")).post()
+        let id = task.id
         DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0.1 : 0.55)) {
-            withAnimation(Motion.spring) { store.setDone(task.id, true) }
+            guard completing else { return }  // taken back meanwhile
+            withAnimation(Motion.spring) {
+                store.setDone(id, true)
+                completing = false
+            }
         }
     }
 
