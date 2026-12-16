@@ -326,8 +326,12 @@ final class Store: ObservableObject {
         return p
     }
 
+    /// Projects on the screen edge at most: with the Kubo tab, 9 tabs.
+    static let maxDocked = 8
+    var canDock: Bool { projects.filter(\.docked).count < Self.maxDocked }
+
     func toggleDocked(_ id: UUID) {
-        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        guard let i = projects.firstIndex(where: { $0.id == id }), projects[i].docked || canDock else { return }
         projects[i].docked.toggle()
         save()
     }

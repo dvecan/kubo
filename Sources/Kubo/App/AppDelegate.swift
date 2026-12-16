@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tab: TabController!
     private var panel: PanelController!
     private let projectTabs = ProjectTabs()
+    private let pomodoroTab = PomodoroTab()
     /// The project whose tab the open panel grew from; nil for the Kubo tab.
     private var openedFrom: UUID?
     /// Whose state `ui` holds: `nil` the Kubo panel, or a project's panel. Each keeps its own filters,
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             tab.show(animated: openedFrom != nil)
             projectTabs.reveal(except: openedFrom)
+            pomodoroTab.reveal()
             openedFrom = nil
         }
         panel.restingTabRect = { [weak self] in
@@ -57,6 +59,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return tab.restingScreenRect
         }
 
+        // The panel's clock button: the Kubo tab takes or gives up the pomodoro's room.
+        UserDefaults.standard.publisher(for: \.pomodoroShown)
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.pomodoroTab.pomodoro.stop()  // shown or hidden, a running focus ends there
+                self?.layoutProjectTabs(animated: true)
+            }
+            .store(in: &cancellables)
         store.$tasks
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshBadge() }
@@ -196,6 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPanel(editing task: TodoTask? = nil) {
         useState(of: nil)
+        // Opened again, the Kubo panel starts over on today; a task being written is kept.
+        if !panel.isOpen, ui.draft == nil { ui.backToStart() }
         if let task { ui.edit(task) }
         showPanel()
     }
@@ -218,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.open(from: tab.screenRect, edge: tab.edge, badge: tab.model.badge, screen: tab.screen)
         tab.hide()
         projectTabs.setHidden(true)
+        pomodoroTab.setHidden(true)
     }
 
     /// From a project tab: the panel shows that project's pending tasks for today.
@@ -235,11 +248,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.open(from: rect, edge: tab.edge, badge: projectCounts()[id] ?? 0, screen: tab.screen, project: project)
         tab.hide()
         projectTabs.setHidden(true)
+        pomodoroTab.setHidden(true)
     }
 
     private func layoutProjectTabs(animated: Bool = false) {
         guard let tab = tab else { return }
-        projectTabs.layout(store.projects, counts: projectCounts(), after: tab.restingScreenRect, edge: tab.edge, screen: tab.screen, animated: animated)
+        let counts = projectCounts()
+        tab.trailingRoom = ProjectTabs.room(for: store.projects, counts: counts)
+        tab.leadingRoom = (PomodoroTab.shown ? PomodoroTab.room : 0) + ProjectTabs.endMargin
+        pomodoroTab.layout(before: tab.restingScreenRect, edge: tab.edge, animated: animated)
+        projectTabs.layout(store.projects, counts: counts, after: tab.restingScreenRect, edge: tab.edge, screen: tab.screen, animated: animated)
     }
 
     private func refreshBadge() {
@@ -304,4 +322,9 @@ enum MainMenu {
 
         return main
     }
+}
+
+extension UserDefaults {
+    /// Observable, for the key `PomodoroTab.shownKey` (KVO needs the property named as the key).
+    @objc dynamic var pomodoroShown: Bool { object(forKey: PomodoroTab.shownKey) as? Bool ?? true }
 }

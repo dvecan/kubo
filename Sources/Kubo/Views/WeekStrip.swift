@@ -38,7 +38,7 @@ struct WeekStrip: View {
             HStack(spacing: 0) {
                 ForEach(Cal.letters.indices, id: \.self) { i in
                     Text(Cal.letters[i])
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12 * Font.textScale, weight: .medium))
                         .foregroundStyle(Palette.textSecondary)
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
@@ -125,11 +125,11 @@ private struct DayCell: View {
             VStack(spacing: 5) {
                 if let letter {
                     Text(letter)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12 * Font.textScale, weight: .medium))
                         .foregroundStyle(isToday ? Palette.today : Palette.textSecondary)
                 }
                 Text("\(Cal.cal.component(.day, from: day))")
-                    .font(.system(size: 16, weight: isToday || selected ? .semibold : .regular))
+                    .font(.system(size: 16 * Font.textScale, weight: isToday || selected ? .semibold : .regular))
                     .monospacedDigit()
                     .foregroundStyle(numberColor)
                     .frame(width: 32, height: 32)
@@ -197,7 +197,7 @@ struct MonthCalendar: View {
             HStack(spacing: 0) {
                 ForEach(Cal.letters.indices, id: \.self) { i in
                     Text(Cal.letters[i])
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12 * Font.textScale, weight: .medium))
                         .foregroundStyle(Palette.textSecondary)
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
@@ -247,7 +247,7 @@ private struct MonthDay: View {
     var body: some View {
         Button(action: action) {
             Text("\(Cal.cal.component(.day, from: day))")
-                .font(.system(size: 16, weight: isToday || selected ? .semibold : .regular))
+                .font(.system(size: 16 * Font.textScale, weight: isToday || selected ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .frame(width: 36, height: 36)

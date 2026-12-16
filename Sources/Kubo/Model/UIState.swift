@@ -78,6 +78,16 @@ final class UIState: ObservableObject {
 
     func goToday() { go(to: Cal.today) }
 
+    /// The panel's first screen: today's list, with the filters kept.
+    func backToStart() {
+        goToday()
+        detail = nil
+        showHistory = false
+        showProjects = false
+        search = nil
+        monthView = false
+    }
+
     /// Shows the week of `day`, with `day` selected.
     func go(to day: Date) {
         let target = Cal.startOfWeek(day)
@@ -169,11 +179,12 @@ extension Store {
 
     /// Completed tasks whose title, notes or project name contain `query`,
     /// by the day they were completed, newest first.
-    func completedByDay(matching query: String = "") -> [(day: Date, tasks: [TodoTask])] {
+    /// With `ui`, only the tasks its space and project filters let through.
+    func completedByDay(matching query: String = "", ui: UIState? = nil) -> [(day: Date, tasks: [TodoTask])] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let done = tasks
             .filter { task in
-                task.isDone && (q.isEmpty
+                task.isDone && (ui.map { passesFilters(task, ui: $0) } ?? true) && (q.isEmpty
                     || task.title.localizedStandardContains(q)
                     || task.notes.localizedStandardContains(q)
                     || task.projectIDs.contains { project($0)?.name.localizedStandardContains(q) == true })

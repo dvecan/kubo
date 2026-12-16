@@ -54,9 +54,9 @@ enum Palette {
     static let success = Color(hex: 0x30D158)
     static let recording = Color(hex: 0xFF8A80)
 
-    // The tab is always the logo's brown, with a light yellow logo.
+    // The tab is always the logo's brown, with everything on it in the count's yellow.
     static let tabBg = Color(hex: 0x412116)
-    static let tabFg = Color(hex: 0xFFD75E)
+    static let tabFg = tabBadge  // logo, names and icons in the count's yellow
     static let tabBadge = Color(hex: 0xFDBE00)
     static let tabBadgeText = Color(hex: 0x412116)
 }
@@ -94,12 +94,15 @@ struct ProjectIcon: View {
 }
 
 extension Font {
-    static let wHeadline = Font.system(size: 16, weight: .semibold)
-    static let wBody = Font.system(size: 14)
-    static let wBodyMedium = Font.system(size: 14, weight: .medium)
-    static let wCaption = Font.system(size: 12)
-    static let wCaptionStrong = Font.system(size: 12, weight: .semibold)
-    static let wDay = Font.system(size: 16, weight: .regular)
+    /// Panel text size relative to the original design.
+    static let textScale: CGFloat = 1.1
+
+    static let wHeadline = Font.system(size: 16 * textScale, weight: .semibold)
+    static let wBody = Font.system(size: 14 * textScale)
+    static let wBodyMedium = Font.system(size: 14 * textScale, weight: .medium)
+    static let wCaption = Font.system(size: 12 * textScale)
+    static let wCaptionStrong = Font.system(size: 12 * textScale, weight: .semibold)
+    static let wDay = Font.system(size: 16 * textScale, weight: .regular)
 }
 
 /// Shared motion. Everything falls back to a short fade with "Reduce motion" on.
@@ -128,7 +131,6 @@ struct NotchShape: Shape {
     var flare: CGFloat
     /// Leave out the side along the screen edge, for strokes that must not show there.
     var open = false
-
     func path(in rect: CGRect) -> Path {
         // Drawn with the wall on the right, then mirrored or transposed.
         let vertical = edge != .bottom

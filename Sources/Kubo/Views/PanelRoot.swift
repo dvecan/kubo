@@ -224,7 +224,7 @@ struct PanelContent: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            PanelHeader()
+            PanelHeader().zIndex(1)  // its buttons' bubbles go over what is below
             if let query = ui.search, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 SearchResults(query: query).transition(.opacity)
             } else {
@@ -249,8 +249,8 @@ struct NewTaskBar: View {
             // The main action: a solid black button, like the reference's "Continue".
             HStack(spacing: 8) {
                 Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
-                Text("Nueva tarea").font(.system(size: 15, weight: .semibold))
-                Text("⌘N").font(.system(size: 12, weight: .medium)).opacity(0.55)
+                Text("Nueva tarea").font(.system(size: 15 * Font.textScale, weight: .semibold))
+                Text("⌘N").font(.system(size: 12 * Font.textScale, weight: .medium)).opacity(0.55)
             }
             .foregroundStyle(Palette.onAccent)
             .frame(maxWidth: .infinity)
@@ -271,6 +271,7 @@ struct PanelHeader: View {
     @EnvironmentObject private var layout: PanelLayout
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var moreOpen = false
+    @AppStorage(PomodoroTab.shownKey) private var showPomodoro = true
 
     var body: some View {
         let title = ui.monthView ? Cal.monthTitleParts(ui.focusDay) : Cal.weekTitle(weekStart: ui.weekStart)
@@ -280,7 +281,7 @@ struct PanelHeader: View {
                 if let project = layout.project.flatMap({ store.project($0.id) }) {
                     ProjectIcon(project: project, size: 16)
                     Text(project.name)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 18 * Font.textScale, weight: .bold))
                         .foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
                     Spacer()
@@ -294,8 +295,8 @@ struct PanelHeader: View {
             }
             .animation(Motion.snappy, value: ui.search == nil)
             HStack(alignment: .center) {
-                (Text(title.range).font(.system(size: 24, weight: .bold)).foregroundColor(Palette.textPrimary)
-                 + Text(" \(title.year)").font(.system(size: 24, weight: .regular)).foregroundColor(Palette.textSecondary))
+                (Text(title.range).font(.system(size: 24 * Font.textScale, weight: .bold)).foregroundColor(Palette.textPrimary)
+                 + Text(" \(title.year)").font(.system(size: 24 * Font.textScale, weight: .regular)).foregroundColor(Palette.textSecondary))
                     .contentTransition(.opacity)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -333,11 +334,16 @@ struct PanelHeader: View {
             }
             .keyboardShortcut("f", modifiers: .command)
         }
-        IconButton(symbol: "tray", label: "Ver tareas sin fecha") {
+        IconButton(symbol: "tray", label: "Ver tareas sin fecha", tip: true) {
             withAnimation(Motion.spring) {
                 ui.search = nil
                 ui.selection = .undated
             }
+        }
+        IconButton(symbol: "clock", label: showPomodoro ? "Ocultar pomodoro" : "Mostrar pomodoro",
+                   active: showPomodoro, tip: true) {
+            showPomodoro.toggle()
+            if showPomodoro { layout.close() }  // so it is seen coming out of the edge
         }
         moreMenu
     }
@@ -385,7 +391,7 @@ struct PanelHeader: View {
 
     private func setting(_ title: LocalizedStringKey, @ViewBuilder control: () -> some View) -> some View {
         HStack {
-            Text(title).font(.system(size: 14)).foregroundStyle(Palette.textPrimary)
+            Text(title).font(.system(size: 14 * Font.textScale)).foregroundStyle(Palette.textPrimary)
             Spacer()
             control()
         }
@@ -432,7 +438,7 @@ private struct TodayButton: View {
             withAnimation(Motion.spring) { ui.goToday() }
         } label: {
             Text("Hoy")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 13 * Font.textScale, weight: .medium))
                 .foregroundStyle(Palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(height: 24)
@@ -527,7 +533,7 @@ struct FilterButton: View {
                 .transition(.opacity)
             }
         }
-        .font(.system(size: 13, weight: active ? .semibold : .regular))
+        .font(.system(size: 13 * Font.textScale, weight: active ? .semibold : .regular))
         .foregroundStyle(active ? Palette.accentText : Palette.textSecondary)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(active ? Palette.accentBg : (hovering ? Palette.cardHover : Palette.control)))
@@ -587,11 +593,11 @@ private struct UndoToast: View {
             if let task = store.deleted?.task {
                 HStack(spacing: 12) {
                     Text("Tarea eliminada")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 13 * Font.textScale, weight: .medium))
                         .foregroundStyle(Palette.panel)
                     Button("Deshacer") { withAnimation(Motion.spring) { store.undoDelete() } }
                         .buttonStyle(PressStyle())
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13 * Font.textScale, weight: .semibold))
                         .foregroundStyle(Palette.onAccent)
                         .keyboardShortcut(ui.draft == nil ? KeyboardShortcut("z", modifiers: .command) : nil)
                         .help("⌘Z")

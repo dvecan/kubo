@@ -157,17 +157,46 @@ final class KuboTests: XCTestCase {
         XCTAssertEqual(Cal.weekTitle(weekStart: dec28).year, "2026")
     }
 
-    /// Project tabs go after the Kubo tab and switch to the other side when the screen runs out.
+    /// Project tabs always go after the Kubo tab; what does not fit is left out.
     func testProjectTabsLineUpAfterTheKuboTab() {
         let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let tab = CGRect(x: 600, y: 0, width: 132, height: 42)
         let rects = ProjectTabs.rects(lengths: [178, 178, 178], after: tab, edge: .bottom, in: screen)
-        XCTAssertEqual(rects.count, 3)
+        XCTAssertEqual(rects.count, 1)  // room on the right for one only
         XCTAssertEqual(rects[0].minX, tab.maxX + ProjectTabs.gap)
-        XCTAssertLessThan(rects[1].maxX, tab.minX)  // no room on the right for a second one
-        XCTAssertLessThan(rects[2].maxX, rects[1].minX)
-        XCTAssertTrue(rects.allSatisfy { screen.contains($0) })
-        XCTAssertEqual(ProjectTabs.rects(lengths: Array(repeating: 178, count: 9), after: tab, edge: .bottom, in: screen).count, 3)  // what fits
+        let side = CGRect(x: 958, y: 600, width: 42, height: 132)
+        let down = ProjectTabs.rects(lengths: [178, 178], after: side, edge: .right, in: screen)
+        XCTAssertEqual(down.count, 2)
+        XCTAssertTrue(down.allSatisfy { $0.maxY < side.minY && screen.contains($0) })
+    }
+
+    /// Reopening the Kubo panel goes back to today's list and keeps the filters.
+    @MainActor
+    func testBackToStartShowsTodayAndKeepsFilters() {
+        let ui = UIState()
+        ui.selection = .undated
+        ui.showHistory = true
+        ui.search = "x"
+        ui.space = .work
+        ui.backToStart()
+        XCTAssertEqual(ui.selection, .day(Cal.today))
+        XCTAssertFalse(ui.showHistory)
+        XCTAssertNil(ui.search)
+        XCTAssertEqual(ui.space, .work)
+    }
+
+    /// At most 8 projects on the edge; one can still be taken off.
+    @MainActor
+    func testNoMoreThanEightDockedProjects() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let store = Store(demo: false, folder: dir)
+        let ids = (0..<9).map { store.addProject(name: "P\($0)", space: .work).id }
+        ids.forEach(store.toggleDocked)
+        XCTAssertEqual(store.projects.filter(\.docked).count, 8)
+        XCTAssertFalse(store.canDock)
+        store.toggleDocked(ids[0])
+        XCTAssertTrue(store.canDock)
     }
 
     /// Reordering the edge tabs moves only the docked projects.
@@ -329,5 +358,40 @@ final class KuboTests: XCTestCase {
         XCTAssertEqual(ProjectTabs.shortName("Joureny Flow iteration V2"), "Joureny Flow iterat…")
         XCTAssertLessThan(ProjectTabs.length(of: "Casa"), ProjectTabs.length(of: "Casa", count: 12))
         XCTAssertEqual(ProjectTabs.length(of: "Joureny Flow iteration V2"), ProjectTabs.length(of: "Joureny Flow iteration V3"))
+    }
+
+    func testAsManyTabsShowWholeAsFit() {
+        let vf = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let tab = CGRect(x: 960, y: 500, width: 40, height: 100)
+        let g = ProjectTabs.gap
+        // Room below the Kubo tab: 500. One whole (150) and three compact (50) fit, with the gaps; two whole do not.
+        XCTAssertEqual(ProjectTabs.fullCount(full: [150, 150, 150, 150], compact: [50, 50, 50, 50], after: tab, edge: .right, in: vf), 1)
+        XCTAssertEqual(ProjectTabs.fullCount(full: [100, 100, 100], compact: [50, 50, 50], after: tab, edge: .right, in: vf), 3 * 100 + 3 * g <= 500 ? 3 : 2)
+        XCTAssertEqual(ProjectTabs.fullCount(full: [50], compact: [30], after: tab, edge: .right, in: vf), 1)
+    }
+}
+
+@MainActor
+final class PomodoroTests: XCTestCase {
+    func testFocusRunsPausesAndEnds() {
+        let p = Pomodoro()
+        p.seconds = 25 * 60
+        let t0 = Date(timeIntervalSince1970: 0)
+        var finished = false
+        p.onFinish = { finished = true }
+        XCTAssertEqual(Pomodoro.clock(p.remaining), "25:00")
+        p.start(now: t0)
+        p.tick(now: t0 + 60)
+        XCTAssertEqual(Pomodoro.clock(p.remaining), "24:00")
+        p.pause(now: t0 + 60)
+        p.tick(now: t0 + 600)  // paused: time does not go by
+        XCTAssertEqual(Pomodoro.clock(p.remaining), "24:00")
+        p.resume(now: t0 + 600)
+        p.tick(now: t0 + 600 + 24 * 60)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(p.phase, .done(at: t0 + 600 + 24 * 60))
+        p.tick(now: t0 + 600 + 24 * 60 + Pomodoro.doneFor)
+        XCTAssertEqual(p.phase, .ready)
+        XCTAssertEqual(PomodoroTab.body(before: CGRect(x: 500, y: 0, width: 132, height: 42), edge: .bottom).maxX, 500 - ProjectTabs.gap)
     }
 }

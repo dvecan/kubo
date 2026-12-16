@@ -6,8 +6,11 @@ struct IconButton: View {
     let label: LocalizedStringKey
     /// On, for a button that toggles a mode.
     var active = false
+    /// Shows the label in a bubble under it on hover, sooner and clearer than the system's tooltip.
+    var tip = false
     var action: () -> Void
     @State private var hovering = false
+    @State private var tipShown = false
 
     var body: some View {
         Button(action: action) {
@@ -19,9 +22,31 @@ struct IconButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressStyle())
-        .onHover { hovering = $0 }
+        .onHover { on in
+            hovering = on
+            guard tip else { return }
+            if on {
+                Task { try? await Task.sleep(for: .milliseconds(400)); if hovering { tipShown = true } }
+            } else { tipShown = false }
+        }
         .animation(Motion.hover, value: hovering)
-        .help(label)
+        // Its right side under the button's, so the bubble stays inside the panel next to its edge.
+        .overlay(alignment: .topTrailing) {
+            if tipShown {
+                Text(label)
+                    .font(.system(size: 11 * Font.textScale, weight: .medium))
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Capsule().fill(Palette.control))
+                    .fixedSize()
+                    .offset(y: 36)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(Motion.hover, value: tipShown)
+        .zIndex(tipShown ? 1 : 0)
+        .help(tip ? "" : label)
         .accessibilityLabel(label)
     }
 }
@@ -68,7 +93,7 @@ struct ProjectTag: View {
                 .accessibilityLabel("Quitar \(project.name)")
             }
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(.system(size: 13 * Font.textScale, weight: .medium))
         .foregroundStyle(Palette.textPrimary)
         .padding(.leading, 8)
         .padding(.trailing, onRemove == nil ? 8 : 4)
@@ -125,7 +150,7 @@ struct CapsuleButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: prominent ? .semibold : .regular))
+            .font(.system(size: 14 * Font.textScale, weight: prominent ? .semibold : .regular))
             .foregroundStyle(prominent ? Palette.onAccent : Palette.textPrimary)
             .padding(.horizontal, 16)
             .frame(minWidth: 88, maxWidth: wide ? .infinity : nil, minHeight: wide ? 40 : 32)
@@ -148,7 +173,7 @@ struct HoldButton: View {
     @State private var hovering = false
 
     var body: some View {
-        let label = Text(title).font(.system(size: 14))
+        let label = Text(title).font(.system(size: 14 * Font.textScale))
         ZStack {
             Capsule().fill(hovering ? Palette.cardHover : Palette.control)
             Capsule().fill(Palette.accent)
@@ -189,6 +214,7 @@ struct PinButton: View {
     var size: CGFloat = 24
     @EnvironmentObject private var store: Store
     @State private var hovering = false
+    private var full: Bool { !project.docked && !store.canDock }
 
     var body: some View {
         Button {
@@ -202,9 +228,11 @@ struct PinButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressStyle())
+        .disabled(full)
+        .opacity(full ? 0.4 : 1)
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
-        .help(project.docked ? String(localized: "Quitar del borde") : String(localized: "Sacar al borde"))
+        .help(full ? String(localized: "Ya hay 8 proyectos en el borde") : project.docked ? String(localized: "Quitar del borde") : String(localized: "Sacar al borde"))
         .accessibilityLabel(project.docked ? String(localized: "Quitar \(project.name) del borde") : String(localized: "Sacar \(project.name) al borde"))
     }
 }
@@ -246,7 +274,7 @@ private struct ChipLabel: View {
             Text(text).monospacedDigit()
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 13 * Font.textScale, weight: .semibold))
         .foregroundStyle(open ? Palette.onAccent : Palette.textPrimary)
         .padding(.horizontal, 10)
         .frame(height: 24)
@@ -268,7 +296,7 @@ struct ListRow: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                .font(.system(size: 14 * Font.textScale, weight: selected ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(selected ? Palette.onAccent : Palette.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 30, alignment: centered ? .center : .leading)

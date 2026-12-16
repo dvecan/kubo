@@ -22,10 +22,10 @@ struct TaskList: View {
                     }
                 }
                 Text(title.main)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16 * Font.textScale, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                 if let detail = title.detail {
-                    Text(detail).font(.system(size: 14)).foregroundStyle(Palette.textSecondary)
+                    Text(detail).font(.system(size: 14 * Font.textScale)).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
                 // A project's panel is already filtered by its project, and can't change it.
@@ -149,7 +149,7 @@ struct TaskList: View {
                 .foregroundStyle(Palette.textTertiary)
                 .padding(.bottom, 4)
             Text("Todo despejado")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 14 * Font.textScale, weight: .semibold))
                 .foregroundStyle(Palette.textPrimary)
             Text("Añade una tarea con ⌘N.")
                 .font(.wCaption)
@@ -176,7 +176,7 @@ struct TaskRow: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.title)
-                    .font(.system(size: 14))
+                    .font(.system(size: 14 * Font.textScale))
                     .foregroundStyle(looksDone ? Palette.textSecondary : Palette.textPrimary)
                     .strikethrough(looksDone, color: Palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +203,7 @@ struct TaskRow: View {
 
             if !task.priority.marks.isEmpty {
                 Text(task.priority.marks)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 14 * Font.textScale, weight: .bold))
                     .foregroundStyle(looksDone ? Palette.textSecondary : task.priority.color)
                     .accessibilityLabel("Prioridad \(task.priority.label.lowercased())")
             }
@@ -338,7 +338,7 @@ private struct RowDrop: DropDelegate {
 }
 
 /// A project's name over its tasks; a click folds or unfolds them.
-private struct GroupHeader<Icon: View>: View {
+struct GroupHeader<Icon: View>: View {
     let name: String
     let icon: Icon
     let count: Int
@@ -368,7 +368,7 @@ private struct GroupHeader<Icon: View>: View {
                     .frame(width: 12)
                 icon
                 Text(name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13 * Font.textScale, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(Palette.textSecondary)

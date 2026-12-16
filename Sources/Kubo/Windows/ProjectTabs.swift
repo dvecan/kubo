@@ -17,13 +17,21 @@ final class ProjectTabs {
     nonisolated static let countGap: CGFloat = 3 * 8
 
     /// Body length along the edge: paddings, icon, gap, the (short) name, gap and the count or plus.
+    nonisolated static let nameSize: CGFloat = 13 * 1.1
+
     nonisolated static func length(of name: String, count: Int = 0) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let font = NSFont.systemFont(ofSize: nameSize, weight: .medium)
         let text = (shortName(name) as NSString).size(withAttributes: [.font: font]).width
         return ceil(16 + 15 + 8 + text + countGap + TabCount.width(count) + 16)  // 15: the drawn width of the space icon
     }
+    /// A compact tab, used when the full ones do not fit: paddings, icon and, if any, the count.
+    nonisolated static func compactLength(count: Int) -> CGFloat {
+        16 + 15 + (count > 0 ? 8 + TabCount.width(count) : 0) + 16
+    }
     /// Between two tab bodies: both flares plus a hairline of air.
     nonisolated static let gap: CGFloat = 2 * TabController.flare + 2
+    /// Air between the last tab body and the end of the screen (its flare takes 12 of it).
+    nonisolated static let endMargin: CGFloat = 28
 
     var onOpen: (UUID) -> Void = { _ in }
     var onUndock: (UUID) -> Void = { _ in }
@@ -45,6 +53,11 @@ final class ProjectTabs {
     private var order: [UUID] = []
     private var slots: [CGRect] = []
     private var lengths: [UUID: CGFloat] = [:]
+    /// Tabs that show only their icon and count, because not all full ones fit; hovering one shows it whole.
+    private var compact: Set<UUID> = []
+    private var fullLengths: [UUID: CGFloat] = [:]
+    /// The compact tab under the pointer, laid out at its full length.
+    private var hovered: UUID?
     private var anchor = CGRect.zero
     private var visibleFrame = CGRect.zero
     private var edge = ScreenEdge.right
@@ -60,9 +73,15 @@ final class ProjectTabs {
         let edgeChanged = edge != self.edge
         self.edge = edge
         order = docked.map(\.id)
-        lengths = Dictionary(uniqueKeysWithValues: docked.map { ($0.id, Self.length(of: $0.name, count: counts[$0.id] ?? 0)) })
+        fullLengths = Dictionary(uniqueKeysWithValues: docked.map { ($0.id, Self.length(of: $0.name, count: counts[$0.id] ?? 0)) })
         anchor = tab
         visibleFrame = screen.visibleFrame
+        let small = docked.map { Self.compactLength(count: counts[$0.id] ?? 0) }
+        let full = Self.fullCount(full: order.map { fullLengths[$0] ?? 0 }, compact: small, after: tab, edge: edge, in: visibleFrame)
+        // Whole first: from the right at the bottom, from the top on the sides.
+        let whole = edge == .bottom ? Set(order.suffix(full)) : Set(order.prefix(full))
+        compact = Set(order).subtracting(whole)
+        lengths = Dictionary(uniqueKeysWithValues: docked.enumerated().map { i, p in (p.id, whole.contains(p.id) ? fullLengths[p.id] ?? 0 : small[i]) })
         slots = slots(for: order)
         for (i, project) in docked.enumerated() {
             let isNew = windows[project.id] == nil
@@ -71,23 +90,10 @@ final class ProjectTabs {
             let id = project.id
             (window.contentView as? ProjectTabHost)?.rootView = ProjectTabView(
                 project: project, count: counts[id] ?? 0, edge: edge,
-                undock: { [weak self] in self?.onUndock(id) }, newTask: { [weak self] in self?.onNewTask(id) })
+                undock: { [weak self] in self?.onUndock(id) }, newTask: { [weak self] in self?.onNewTask(id) },
+                compact: compact.contains(id), fullLength: fullLengths[id] ?? 0, hover: { [weak self] in self?.hover(id, $0) })
             guard i < slots.count else { window.orderOut(nil); continue }
-            let frame = TabController.outline(of: slots[i], edge: edge)
-            if animated && !isNew && !edgeChanged && window.isVisible {
-                slide(window, to: frame)
-            } else if animated && window.isVisible {
-                // On another edge the shape changes too: fade out, move, fade in.
-                NSAnimationContext.runAnimationGroup({ $0.duration = 0.12; window.animator().alphaValue = 0 }) {
-                    MainActor.assumeIsolated {
-                        window.setFrame(frame, display: true)
-                        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; window.animator().alphaValue = 1 }
-                    }
-                }
-            } else {
-                window.setFrame(frame, display: false)
-                window.alphaValue = 1
-            }
+            Self.move(window, to: TabController.outline(of: slots[i], edge: edge), animated: animated && !isNew, edgeChanged: edgeChanged)
             if !hidden { window.orderFrontRegardless() }
         }
     }
@@ -118,27 +124,78 @@ final class ProjectTabs {
                 window.orderFrontRegardless()
                 continue
             }
-            var tucked = frame
-            switch edge {
-            case .right: tucked.origin.x += TabController.thickness
-            case .left: tucked.origin.x -= TabController.thickness
-            case .bottom: tucked.origin.y -= TabController.thickness
-            }
-            window.setFrame(tucked, display: false)
-            window.alphaValue = 0
-            window.orderFrontRegardless()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(i).squareRoot()) {  // starts at 0, 50, 71, 87 ms…: each gap shorter
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.28
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
-                    window.animator().setFrame(frame, display: true)
-                    window.animator().alphaValue = 1
-                }
+            Self.slideOut(window, to: frame, edge: edge, delay: 0.05 * Double(i).squareRoot())  // starts at 0, 50, 71, 87 ms…: each gap shorter
+        }
+    }
+
+    /// A tab sliding out of the edge into `frame`, after `delay`. Shared with the pomodoro tab.
+    static func slideOut(_ window: NSWindow, to frame: CGRect, edge: ScreenEdge, delay: Double) {
+        var tucked = frame
+        switch edge {
+        case .right: tucked.origin.x += TabController.thickness
+        case .left: tucked.origin.x -= TabController.thickness
+        case .bottom: tucked.origin.y -= TabController.thickness
+        }
+        window.setFrame(tucked, display: false)
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.28
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+                window.animator().setFrame(frame, display: true)
+                window.animator().alphaValue = 1
             }
         }
     }
 
-    private func slide(_ window: NSWindow, to frame: CGRect) {
+    /// A compact tab grows to its full length while the pointer is on it; the ones after it slide along.
+    private func hover(_ id: UUID, _ on: Bool) {
+        guard compact.contains(id), dragID == nil, order.contains(id) else { return }
+        hovered = on ? id : nil
+        slots = slots(for: order)
+        for (i, other) in order.enumerated() {
+            guard let window = windows[other] else { continue }
+            if i < slots.count {
+                if !hidden && !window.isVisible { window.orderFrontRegardless() }
+                slide(window, to: TabController.outline(of: slots[i], edge: edge))
+            } else if other == id {
+                // shortcut: the hovered tab itself does not fit grown, so it covers the ones before it; rare at the end of a full edge.
+                var body = slots.last ?? anchor
+                let full = fullLengths[id] ?? 0
+                if edge == .bottom { body = CGRect(x: visibleFrame.maxX - Self.endMargin - full, y: body.minY, width: full, height: body.height) }
+                else { body = CGRect(x: body.minX, y: visibleFrame.minY + Self.endMargin, width: body.width, height: full) }
+                window.level = .statusBar + 1
+                slide(window, to: TabController.outline(of: body, edge: edge))
+            } else {
+                window.orderOut(nil)  // pushed off the edge while another one is grown
+            }
+            if other != id || on == false { window.level = .statusBar }
+        }
+    }
+
+    /// Where a tab goes after the Kubo tab moved: it slides along the edge; to another edge it fades out, moves and fades in.
+    /// Shared with the pomodoro tab, so all of them move alike.
+    static func move(_ window: NSWindow, to frame: CGRect, animated: Bool, edgeChanged: Bool) {
+        if animated && !edgeChanged && window.isVisible {
+            slide(window, to: frame)
+        } else if animated && window.isVisible {
+            // On another edge the shape changes too.
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.12; window.animator().alphaValue = 0 }) {
+                MainActor.assumeIsolated {
+                    window.setFrame(frame, display: true)
+                    NSAnimationContext.runAnimationGroup { $0.duration = 0.2; window.animator().alphaValue = 1 }
+                }
+            }
+        } else {
+            window.setFrame(frame, display: false)
+            window.alphaValue = 1
+        }
+    }
+
+    private func slide(_ window: NSWindow, to frame: CGRect) { Self.slide(window, to: frame) }
+
+    private static func slide(_ window: NSWindow, to frame: CGRect) {
         guard window.frame != frame else { return }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Motion.reduce ? 0 : 0.28
@@ -193,36 +250,41 @@ final class ProjectTabs {
     fileprivate func click(_ id: UUID) { onOpen(id) }
 
     /// Bodies in a row after the Kubo tab: downwards on the sides, rightwards at the bottom.
-    /// When the screen runs out, the rest go on the other side of the Kubo tab; what still
-    /// does not fit is left out.
+    /// The Kubo tab moves back to make room (TabController.trailingRoom); what still does not fit is left out.
     private func slots(for order: [UUID]) -> [CGRect] {
-        Self.rects(lengths: order.map { lengths[$0] ?? 0 }, after: anchor, edge: edge, in: visibleFrame)
+        Self.rects(lengths: order.map { ($0 == hovered && compact.contains($0) ? fullLengths[$0] : lengths[$0]) ?? 0 }, after: anchor, edge: edge, in: visibleFrame)
     }
 
     nonisolated static func rects(lengths: [CGFloat], after tab: CGRect, edge: ScreenEdge, in vf: CGRect) -> [CGRect] {
         var out: [CGRect] = []
         var forward = edge == .bottom ? tab.maxX + gap : tab.minY - gap
-        var backward = edge == .bottom ? tab.minX - gap : tab.maxY + gap
         for length in lengths {
             if edge == .bottom {
-                if forward + length <= vf.maxX {
-                    out.append(CGRect(x: forward, y: tab.minY, width: length, height: tab.height))
-                    forward += length + gap
-                } else if backward - length >= vf.minX {
-                    out.append(CGRect(x: backward - length, y: tab.minY, width: length, height: tab.height))
-                    backward -= length + gap
-                } else { break }
+                guard forward + length <= vf.maxX - endMargin + 0.5 else { break }
+                out.append(CGRect(x: forward, y: tab.minY, width: length, height: tab.height))
+                forward += length + gap
             } else {
-                if forward - length >= vf.minY {
-                    out.append(CGRect(x: tab.minX, y: forward - length, width: tab.width, height: length))
-                    forward -= length + gap
-                } else if backward + length <= vf.maxY {
-                    out.append(CGRect(x: tab.minX, y: backward, width: tab.width, height: length))
-                    backward += length + gap
-                } else { break }
+                guard forward - length >= vf.minY + endMargin - 0.5 else { break }
+                out.append(CGRect(x: tab.minX, y: forward - length, width: tab.width, height: length))
+                forward -= length + gap
             }
         }
         return out
+    }
+
+    /// How many tabs can show whole while the rest stay compact and the row still fits:
+    /// the last ones at the bottom (right to left), the first ones on the sides (top to bottom).
+    nonisolated static func fullCount(full: [CGFloat], compact: [CGFloat], after tab: CGRect, edge: ScreenEdge, in vf: CGRect) -> Int {
+        let n = full.count
+        return (0...n).last { k in
+            let mixed = edge == .bottom ? Array(compact.prefix(n - k) + full.suffix(k)) : Array(full.prefix(k) + compact.dropFirst(k))
+            return k == 0 || rects(lengths: mixed, after: tab, edge: edge, in: vf).count == n
+        } ?? 0
+    }
+
+    /// Room the docked projects' tabs take after the Kubo tab, gaps included.
+    nonisolated static func room(for projects: [Project], counts: [UUID: Int]) -> CGFloat {
+        projects.filter(\.docked).reduce(endMargin) { $0 + gap + length(of: $1.name, count: counts[$1.id] ?? 0) }
     }
 
     #if DEBUG
@@ -308,6 +370,10 @@ struct ProjectTabView: View {
     let edge: ScreenEdge
     let undock: () -> Void
     let newTask: () -> Void
+    /// Only the icon and count, until the pointer makes the tab grow to `fullLength`.
+    var compact = false
+    var fullLength: CGFloat = 0
+    var hover: (Bool) -> Void = { _ in }
     /// Mouse button down: the face dims at once, like the Kubo tab.
     var pressed = false
     @State private var plusHovered = false
@@ -318,13 +384,17 @@ struct ProjectTabView: View {
         GeometryReader { geo in
             ZStack {
                 NotchShape(edge: edge, radius: TabController.cornerRadius, flare: f).fill(Palette.tabBg)
-                ProjectTabFace(project: project, count: count, edge: edge, showPlus: hovering, plusHovered: plusHovered)
+                // Whole only once the window has grown enough to hold it.
+                let along = edge == .bottom ? geo.size.width : geo.size.height
+                ProjectTabFace(project: project, count: count, edge: edge, showPlus: hovering, plusHovered: plusHovered,
+                               compact: compact && along < fullLength + 2 * f - 1)
                     .padding(edge == .bottom ? .horizontal : .vertical, f)
                     .opacity(pressed ? 0.6 : 1)
                     .animation(.easeOut(duration: 0.1), value: pressed)
             }
             .onContinuousHover { phase in
-                guard case .active(let p) = phase else { hovering = false; plusHovered = false; return }
+                guard case .active(let p) = phase else { hovering = false; plusHovered = false; hover(false); return }
+                if !hovering { hover(true) }
                 hovering = true
                 let c = ProjectTabs.plusCenter(size: geo.size, edge: edge)
                 plusHovered = hypot(p.x - c.x, p.y - c.y) <= 12
@@ -348,6 +418,8 @@ struct ProjectTabFace: View {
     /// The pointer is on the tab: the count turns into the plus.
     var showPlus = false
     var plusHovered = false
+    /// Only the icon and today's count: no name and no plus.
+    var compact = false
 
     var body: some View {
         // Same paddings as the Kubo tab: 10 outside, 14 on the edge side, 16 along the edge.
@@ -361,20 +433,32 @@ struct ProjectTabFace: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            Image(systemName: project.symbol)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(project.color)
+            icon
             Text(ProjectTabs.shortName(project.name))
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: ProjectTabs.nameSize, weight: .medium))
                 .foregroundStyle(Palette.tabFg)
                 .lineLimit(1)
                 .fixedSize()  // already shortened; the tab is sized to fit it
         }
     }
 
+    private var icon: some View {
+        Image(systemName: project.symbol)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(project.color)
+    }
+
     /// Reads upwards on the sides, like the Kubo wordmark; the count stays upright.
     @ViewBuilder private var content: some View {
-        if edge != .bottom {
+        if compact {
+            let stack = edge == .bottom ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+            stack {
+                if edge == .bottom { icon }
+                if count > 0 { TabCount(count: count) }
+                if edge != .bottom { icon }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if edge != .bottom {
             VStack(spacing: ProjectTabs.countGap) {
                 TabCount(count: count, plus: showPlus, highlighted: plusHovered)
                 GeometryReader { geo in
@@ -392,3 +476,4 @@ struct ProjectTabFace: View {
         }
     }
 }
+

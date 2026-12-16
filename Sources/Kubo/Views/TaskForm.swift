@@ -24,7 +24,7 @@ struct TaskFormView: View {
             HStack {
                 IconButton(symbol: "chevron.left", label: "Volver") { cancel() }
                 Text(ui.draftIsNew ? String(localized: "Nueva tarea") : String(localized: "Editar tarea"))
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 if !ui.draftIsNew {
@@ -105,7 +105,7 @@ struct TaskFormView: View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("Título", text: $task.title, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 16 * Font.textScale, weight: .semibold))
                 .foregroundStyle(Palette.textPrimary)
                 .lineLimit(1...3)
                 .focused($titleFocused)
@@ -370,7 +370,7 @@ struct TaskFormView: View {
     private func chip(_ label: Text, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             label
-                .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                .font(.system(size: 13 * Font.textScale, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Palette.onAccent : Palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(height: 24)
@@ -554,7 +554,7 @@ private struct AddProjectButton: View {
     var body: some View {
         Button { open = true } label: {
             Label("Añadir", systemImage: "plus")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13 * Font.textScale, weight: .semibold))
                 .foregroundStyle(open ? Palette.onAccent : Palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(height: 24)
@@ -642,7 +642,7 @@ private struct ProjectSearch: View {
             if canCreate {
                 Button { create(query) } label: {
                     Label("Crear «\(query)»", systemImage: "plus")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14 * Font.textScale, weight: .semibold))
                         .lineLimit(1)
                 }
                 .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))

@@ -29,7 +29,7 @@ struct ProjectEditor: View {
                     let on = project.space == space
                     Button { project.space = space } label: {
                         Label(space.label, systemImage: space.symbol)
-                            .font(.system(size: 13, weight: on ? .semibold : .regular))
+                            .font(.system(size: 13 * Font.textScale, weight: on ? .semibold : .regular))
                             .foregroundStyle(on ? Palette.onAccent : Palette.textPrimary)
                             .padding(.horizontal, 10)
                             .frame(height: 26)
@@ -129,7 +129,7 @@ struct ProjectsManagerView: View {
                     withAnimation(Motion.spring) { ui.showProjects = false }
                 }
                 Text("Proyectos")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
             }
@@ -140,7 +140,7 @@ struct ProjectsManagerView: View {
                         let projects = store.projects.filter { $0.space == space }
                         VStack(alignment: .leading, spacing: 8) {
                             Label(space.label, systemImage: space.symbol)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: 16 * Font.textScale, weight: .bold))
                                 .foregroundStyle(Palette.textPrimary)
                                 .padding(.horizontal, 4)
                                 .accessibilityAddTraits(.isHeader)
@@ -185,7 +185,7 @@ struct ProjectsManagerView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
                         Text("Nuevo proyecto")
-                        Text("⌘N").font(.system(size: 12, weight: .medium)).opacity(0.55)
+                        Text("⌘N").font(.system(size: 12 * Font.textScale, weight: .medium)).opacity(0.55)
                     }
                 }
                 .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))

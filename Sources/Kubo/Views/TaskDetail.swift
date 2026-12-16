@@ -11,7 +11,7 @@ struct TaskDetailView: View {
             HStack {
                 IconButton(symbol: "chevron.left", label: "Volver") { ui.detail = nil }
                 Text("Detalles")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 IconButton(symbol: "trash", label: "Eliminar tarea") {
@@ -28,14 +28,14 @@ struct TaskDetailView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(task.title)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.system(size: 16 * Font.textScale, weight: .semibold))
                                     .foregroundStyle(Palette.textPrimary)
                                     .strikethrough(task.isDone, color: Palette.textSecondary)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 if !task.priority.marks.isEmpty {
                                     Text(task.priority.marks)
-                                        .font(.system(size: 14, weight: .bold))
+                                        .font(.system(size: 14 * Font.textScale, weight: .bold))
                                         .foregroundStyle(task.priority.color)
                                         .accessibilityLabel("Prioridad \(task.priority.label.lowercased())")
                                 }

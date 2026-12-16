@@ -59,7 +59,7 @@ struct SearchResults: View {
                         .foregroundStyle(Palette.textTertiary)
                         .padding(.bottom, 4)
                     Text("Sin resultados")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14 * Font.textScale, weight: .semibold))
                         .foregroundStyle(Palette.textPrimary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,7 +70,7 @@ struct SearchResults: View {
                         ForEach(groups, id: \.title) { group in
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(group.title)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: 13 * Font.textScale, weight: .semibold))
                                     .foregroundStyle(Palette.textSecondary)
                                     .padding(.horizontal, 4)
                                     .accessibilityAddTraits(.isHeader)

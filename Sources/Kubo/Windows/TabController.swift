@@ -20,7 +20,11 @@ final class TabModel: ObservableObject {
     /// The edge the tab rests on (or is pulled towards).
     @Published var edge: ScreenEdge = .right
     /// Drawn as liquid while dragged and until it settles; otherwise as a crisp outline.
-    @Published var liquid = false
+    @Published var liquid = false  // only while dragged: once let go the tab is always crisp
+    /// Size of the crisp outline's curves along the edge: full on the edge, smaller while a released tab flies to it.
+    @Published var flare: CGFloat = TabController.flare
+    /// False while a released tab flies to its edge: drawn as the rounded tab it was while dragged.
+    @Published var landed = true
     /// Debug only: draw the liquid version even at rest, to compare both.
     var forceLiquid = false
 }
@@ -47,7 +51,7 @@ final class TabController {
     /// Distance from an edge at which the edge starts to pull the tab in.
     static let magnetRange: CGFloat = 90
     /// Room around the tab for the blur of the liquid effect.
-    static let margin: CGFloat = 26
+    static let margin: CGFloat = 40
 
     let model = TabModel()
     var onClick: () -> Void = {}
@@ -69,6 +73,21 @@ final class TabController {
     private(set) var edge: ScreenEdge
     /// Position along the edge, 0…1.
     private var position: CGFloat
+    /// The display the tab sits on; if it is not connected, the first screen.
+    private var screenID: CGDirectDisplayID?
+    /// Room the project tabs need after this one. The tab moves back along the edge to leave it,
+    /// so it always comes first; `position` keeps where the user left it.
+    var trailingRoom: CGFloat = 0 { didSet { if trailingRoom != oldValue { roomChanged() } } }
+    /// Room the pomodoro tab needs before this one: on its left at the bottom, above it on the sides.
+    var leadingRoom: CGFloat = 0 { didSet { if leadingRoom != oldValue { roomChanged() } } }
+
+    private func roomChanged() {
+        guard !dragging, window.isVisible else { return }
+        setRestingTarget()
+        stiffness = 600
+        dampingRatio = 0.9
+        startTimer()
+    }
 
     // Spring state, in screen coordinates.
     private var center = CGPoint.zero
@@ -81,6 +100,8 @@ final class TabController {
     private var wall: ScreenEdge?
 
     private var dragging = false
+    /// The released tab has reached its edge.
+    private var touched = true
     private var grabOffset = CGPoint.zero
     private var timer: Timer?
     private var lastTick = CACurrentMediaTime()
@@ -89,6 +110,7 @@ final class TabController {
         let defaults = UserDefaults.standard
         edge = ScreenEdge(rawValue: defaults.string(forKey: "tab.edge") ?? "") ?? .right
         position = defaults.object(forKey: "tab.position") as? CGFloat ?? 0.5
+        screenID = (defaults.object(forKey: "tab.screen") as? NSNumber)?.uint32Value
 
         window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                          backing: .buffered, defer: false)
@@ -113,7 +135,7 @@ final class TabController {
         }
     }
 
-    var screen: NSScreen { NSScreen.screens.first ?? NSScreen.main! }
+    var screen: NSScreen { NSScreen.screens.first { $0.displayID == screenID } ?? NSScreen.screens.first ?? NSScreen.main! }
 
     /// The tab's rectangle on screen, where the panel grows from.
     var screenRect: CGRect {
@@ -169,13 +191,15 @@ final class TabController {
 
     private func restingCenter(edge: ScreenEdge, position: CGFloat, size: CGSize) -> CGPoint {
         let vf = screen.visibleFrame
+        // Project tabs go rightwards at the bottom and downwards on the sides.
+        let x = vf.minX + size.width / 2 + position * (vf.width - size.width)
+        let y = vf.minY + size.height / 2 + position * (vf.height - size.height)
         switch edge {
-        case .right:
-            return CGPoint(x: vf.maxX - size.width / 2, y: vf.minY + size.height / 2 + position * (vf.height - size.height))
-        case .left:
-            return CGPoint(x: vf.minX + size.width / 2, y: vf.minY + size.height / 2 + position * (vf.height - size.height))
+        case .right, .left:
+            let side = edge == .right ? vf.maxX - size.width / 2 : vf.minX + size.width / 2
+            return CGPoint(x: side, y: min(max(y, vf.minY + trailingRoom + size.height / 2), vf.maxY - leadingRoom - size.height / 2))
         case .bottom:
-            return CGPoint(x: vf.minX + size.width / 2 + position * (vf.width - size.width), y: vf.minY + size.height / 2)
+            return CGPoint(x: max(min(x, vf.maxX - trailingRoom - size.width / 2), vf.minX + leadingRoom + size.width / 2), y: vf.minY + size.height / 2)
         }
     }
 
@@ -191,6 +215,7 @@ final class TabController {
         size = targetSize
         velocity = .zero
         model.liquid = false
+        touched = true
         render()
     }
 
@@ -242,7 +267,7 @@ final class TabController {
         let settled = hypot(target.x - center.x, target.y - center.y) < 0.3
             && hypot(velocity.dx, velocity.dy) < 2
             && abs(targetSize.width - size.width) < 0.3 && abs(targetSize.height - size.height) < 0.3
-        if !dragging && settled {
+        if !dragging && settled && model.flare >= Self.flare {
             center = target
             size = targetSize
             velocity = .zero
@@ -265,13 +290,24 @@ final class TabController {
         var rect = CGRect(x: center.x - drawn.width / 2, y: center.y - drawn.height / 2, width: drawn.width, height: drawn.height)
 
         let vf = screen.visibleFrame
-        // At rest and on hover the tab stays glued to its edge; only dragging can move it away.
-        if !model.liquid {
-            switch edge {
-            case .right: rect.origin.x = vf.maxX - rect.width
-            case .left: rect.origin.x = vf.minX
-            case .bottom: rect.origin.y = vf.minY
+        // Let go, the tab flies to its edge and from then on stays glued to it: it wobbles along the edge, never off it.
+        if !dragging {
+            let gap: CGFloat = switch edge {
+            case .right: vf.maxX - rect.maxX
+            case .left: rect.minX - vf.minX
+            case .bottom: rect.minY - vf.minY
             }
+            if gap <= 0.5 { touched = true }
+            if model.landed != touched { model.landed = touched }
+            if touched {
+                switch edge {
+                case .right: rect.origin.x = vf.maxX - rect.width
+                case .left: rect.origin.x = vf.minX
+                case .bottom: rect.origin.y = vf.minY
+                }
+            }
+            // The curves grow in over a few frames once it lands: in one frame they would pop.
+            model.flare = touched ? min(Self.flare, model.flare + (Self.flare - model.flare) * 0.2 + 0.1) : Self.flare * (1 - min(1, gap / 6))
         }
         var frame = rect.insetBy(dx: -Self.margin, dy: -Self.margin)
         if let wall {
@@ -314,6 +350,8 @@ final class TabController {
         if !dragging { onDragChanged(true) }
         dragging = true
         model.liquid = true
+        // Dragged onto another display, the tab moves there and snaps to that display's edges.
+        if let s = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) { screenID = s.displayID }
         let vf = screen.visibleFrame
         var free = CGPoint(x: mouse.x - grabOffset.x, y: mouse.y - grabOffset.y)
         free.x = min(max(free.x, vf.minX), vf.maxX)
@@ -360,10 +398,16 @@ final class TabController {
         position = min(1, max(0, raw))
         UserDefaults.standard.set(edge.rawValue, forKey: "tab.edge")
         UserDefaults.standard.set(position, forKey: "tab.position")
+        if let id = screen.displayID { UserDefaults.standard.set(id, forKey: "tab.screen") }
 
+        // Not landed before leaving the liquid shape: otherwise one frame shows the resting outline mid-air.
+        touched = false
+        model.landed = false
+        model.liquid = false
         setRestingTarget()
-        stiffness = 420
-        dampingRatio = 0.42
+        // Softer and slower than before (420, 0.42): the tab glides into place instead of snapping.
+        stiffness = 220
+        dampingRatio = 0.55
         startTimer()
         onDragChanged(false)
     }
@@ -426,6 +470,10 @@ final class TabController {
         settleImmediately()
     }
     #endif
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID? { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID }
 }
 
 /// Handles clicks, drags and hover. Only the tab itself reacts; the rest of the window lets clicks through.
@@ -538,11 +586,15 @@ struct EdgeTabView: View {
                 .frame(width: rect.width + 8, height: rect.height + 8)
                 .offset(x: rect.minX - 4, y: rect.minY - 4)
             if model.liquid || model.forceLiquid {
-                GooCanvas(tab: rect, wall: model.wallRect)
+                GooCanvas(tab: rect, wall: model.wallRect, edge: model.edge)
+            } else if !model.landed {
+                RoundedRectangle(cornerRadius: TabController.cornerRadius, style: .continuous).fill(Palette.tabBg)
+                    .frame(width: rect.width, height: rect.height)
+                    .offset(x: rect.minX, y: rect.minY)
             } else {
                 // Same outline the panel shrinks into, so closing the panel ends without a jump.
-                let outline = NotchShape(edge: model.edge, radius: TabController.cornerRadius, flare: TabController.flare)
-                let frame = TabController.outline(of: rect, edge: model.edge)
+                let outline = NotchShape(edge: model.edge, radius: TabController.cornerRadius, flare: model.flare)
+                let frame = model.edge == .bottom ? rect.insetBy(dx: -model.flare, dy: 0) : rect.insetBy(dx: 0, dy: -model.flare)
                 outline.fill(Palette.tabBg)
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
@@ -562,17 +614,29 @@ struct EdgeTabView: View {
 struct GooCanvas: View {
     let tab: CGRect
     let wall: CGRect?
+    var edge: ScreenEdge = .right
+
+    /// 11 away from the edge, so tab and edge start to melt from farther; 7 when touching it.
+    private var blur: CGFloat {
+        guard let wall else { return 11 }
+        let d = max(wall.minX - tab.maxX, tab.minX - wall.maxX, wall.minY - tab.maxY, tab.minY - wall.maxY, 0)
+        return 7 + 4 * min(1, d / 30)
+    }
 
     var body: some View {
         Canvas { context, _ in
             func shapes(_ ctx: inout GraphicsContext) {
-                ctx.fill(RoundedRectangle(cornerRadius: TabController.cornerRadius, style: .continuous).path(in: tab), with: .color(.black))
+                // Touching the edge, the crisp outline's own curves, so starting a drag changes nothing; they shrink as it leaves.
+                let d = wall.map { max($0.minX - tab.maxX, tab.minX - $0.maxX, $0.minY - tab.maxY, tab.minY - $0.maxY, 0) } ?? .infinity
+                let flare = TabController.flare * (1 - min(1, max(0, d - 2) / 6))  // 2: the wall's gap at rest
+                let outline = edge == .bottom ? tab.insetBy(dx: -flare, dy: 0) : tab.insetBy(dx: 0, dy: -flare)
+                ctx.fill(NotchShape(edge: edge, radius: TabController.cornerRadius, flare: flare).path(in: outline), with: .color(.black))
                 if let wall { ctx.fill(Path(wall), with: .color(.black)) }
             }
             var body = context
-            body.addFilter(.blur(radius: 0.5))
+            // No softening after the threshold: the edge stays as crisp as the resting outline.
             body.addFilter(.alphaThreshold(min: 0.5, color: Palette.tabBg))
-            body.addFilter(.blur(radius: 7))
+            body.addFilter(.blur(radius: blur))
             body.drawLayer { shapes(&$0) }
         }
         .allowsHitTesting(false)
@@ -605,8 +669,8 @@ struct TabFace: View {
             if vertical { TabCount(count: badge, plus: showPlus, highlighted: plusHovered); Spacer(minLength: 0) }
             KuboWordmark(horizontal: !vertical)
                 .fill(Palette.tabFg)
-                .frame(width: vertical ? KuboWordmark.size.width : KuboWordmark.size.height,
-                       height: vertical ? KuboWordmark.size.height : KuboWordmark.size.width)
+                .frame(width: (vertical ? KuboWordmark.size.width : KuboWordmark.size.height) * 1.242,
+                       height: (vertical ? KuboWordmark.size.height : KuboWordmark.size.width) * 1.242)
                 .frame(width: vertical ? 18 : nil, height: vertical ? nil : 18)
                 .accessibilityHidden(true)
             if !vertical { Spacer(minLength: 0); TabCount(count: badge, plus: showPlus, highlighted: plusHovered) }
@@ -655,7 +719,7 @@ struct TabCount: View {
 
     private var plusMark: some View {
         Image(systemName: "plus")
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 9 * 1.15 * 1.1, weight: .bold))
             .foregroundStyle(Palette.tabFg)
             .frame(width: 10, height: 10)
             .background(Circle().fill(Palette.tabFg.opacity(highlighted ? 0.2 : 0)).frame(width: 22, height: 22))
@@ -663,3 +727,5 @@ struct TabCount: View {
             .accessibilityHidden(true)
     }
 }
+
+

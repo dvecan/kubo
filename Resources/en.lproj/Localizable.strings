@@ -134,6 +134,7 @@
 "Rojo" = "Red";
 "Rosa" = "Pink";
 "Sacar %@ al borde" = "Pin %@ to the edge";
+"Ya hay 8 proyectos en el borde" = "There are already 8 projects on the edge";
 "Sacar al borde" = "Pin to the edge";
 "Salir de Kubo" = "Quit Kubo";
 "Se borrará 1 tarea, tus proyectos y todas las notas de voz." = "This deletes 1 task, your projects and all voice notes.";
@@ -181,3 +182,15 @@
 "Mantén pulsado para completar" = "Hold to complete";
 "Editar proyecto" = "Edit project";
 "Nuevo proyecto" = "New project";
+
+/* Pomodoro tab */
+"Empezar foco" = "Start focus";
+"Reanudar" = "Resume";
+"Detener" = "Stop";
+"Foco terminado" = "Focus finished";
+"%lld min" = "%lld min";
+"Duración" = "Length";
+"Empezar" = "Start";
+"Ocultar pomodoro" = "Hide pomodoro";
+"Mostrar pomodoro" = "Show pomodoro";
+"Terminar foco" = "End focus";

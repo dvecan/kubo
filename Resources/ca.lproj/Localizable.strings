@@ -134,6 +134,7 @@
 "Rojo" = "Vermell";
 "Rosa" = "Rosa";
 "Sacar %@ al borde" = "Treure %@ a la vora";
+"Ya hay 8 proyectos en el borde" = "Ja hi ha 8 projectes a la vora";
 "Sacar al borde" = "Treure a la vora";
 "Salir de Kubo" = "Sortir de Kubo";
 "Se borrará 1 tarea, tus proyectos y todas las notas de voz." = "S’esborrarà 1 tasca, els teus projectes i totes les notes de veu.";
@@ -181,3 +182,15 @@
 "Mantén pulsado para completar" = "Mantén premut per completar";
 "Editar proyecto" = "Editar projecte";
 "Nuevo proyecto" = "Nou projecte";
+
+/* Pomodoro tab */
+"Empezar foco" = "Començar focus";
+"Reanudar" = "Reprendre";
+"Detener" = "Aturar";
+"Foco terminado" = "Focus acabat";
+"%lld min" = "%lld min";
+"Duración" = "Durada";
+"Empezar" = "Començar";
+"Ocultar pomodoro" = "Amagar pomodoro";
+"Mostrar pomodoro" = "Mostrar pomodoro";
+"Terminar foco" = "Acabar focus";

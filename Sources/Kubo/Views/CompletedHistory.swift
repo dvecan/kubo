@@ -4,20 +4,28 @@ import SwiftUI
 struct CompletedHistoryView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var ui: UIState
+    @EnvironmentObject private var layout: PanelLayout
+    /// The project being renamed in place of its group's header, as in the other lists.
+    @State private var editingProject: Project?
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        let days = store.completedByDay(matching: query)
+        let days = store.completedByDay(matching: query, ui: ui)
         VStack(spacing: 20) {
             HStack {
                 IconButton(symbol: "chevron.left", label: "Volver") {
                     withAnimation(Motion.spring) { ui.showHistory = false }
                 }
                 Text("Completadas")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
+                // As in the other lists: a project's panel is already filtered by its project.
+                if layout.project == nil {
+                    SpaceToggles()
+                    FilterButton()
+                }
             }
 
             HStack(spacing: 6) {
@@ -47,7 +55,7 @@ struct CompletedHistoryView: View {
                         .foregroundStyle(Palette.textTertiary)
                         .padding(.bottom, 4)
                     Text(query.isEmpty ? String(localized: "Nada completado todavía") : String(localized: "Nada coincide con «\(query)»"))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14 * Font.textScale, weight: .semibold))
                         .foregroundStyle(Palette.textPrimary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -59,7 +67,7 @@ struct CompletedHistoryView: View {
                             VStack(alignment: .leading, spacing: 14) {
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(Cal.pastDay(day.day))
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(.system(size: 16 * Font.textScale, weight: .bold))
                                         .foregroundStyle(Palette.textPrimary)
                                     Spacer()
                                     Text(day.tasks.count == 1 ? String(localized: "1 tarea") : String(localized: "\(day.tasks.count) tareas"))
@@ -70,18 +78,30 @@ struct CompletedHistoryView: View {
                                 .padding(.horizontal, 4)
                                 .accessibilityAddTraits(.isHeader)
 
-                                ForEach(store.byProject(day.tasks), id: \.id) { group in
+                                ForEach(store.byProject(day.tasks, preferring: ui.projectFilter), id: \.id) { group in
+                                    // Folded with the same project in the other lists.
+                                    let folded = layout.project == nil && ui.collapsed.contains(group.id)
                                     VStack(spacing: 10) {
-                                        HStack(spacing: 6) {
-                                            ProjectIcon(project: group.project)
-                                            Text(group.project?.name ?? String(localized: "Sin proyecto"))
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .lineLimit(1)
-                                            Spacer()
+                                        if layout.project != nil {
+                                        } else if let project = group.project, editingProject?.id == project.id {
+                                            ProjectEditorCard(project: Binding(get: { editingProject ?? project }, set: { if editingProject != nil { editingProject = $0 } }),
+                                                              confirmTitle: "Guardar") {
+                                                withAnimation(Motion.snappy) { editingProject = nil }
+                                            } confirm: {
+                                                if let editingProject { store.updateProject(editingProject) }
+                                                withAnimation(Motion.snappy) { editingProject = nil }
+                                            }
+                                        } else {
+                                            GroupHeader(name: group.project?.name ?? String(localized: "Sin proyecto"), icon: ProjectIcon(project: group.project),
+                                                        count: group.tasks.count, folded: folded,
+                                                        accessory: group.project.map { AnyView(PinButton(project: $0)) },
+                                                        rename: group.project.map { project in { withAnimation(Motion.snappy) { editingProject = project } } }) {
+                                                withAnimation(Motion.spring) {
+                                                    if folded { ui.collapsed.remove(group.id) } else { ui.collapsed.insert(group.id) }
+                                                }
+                                            }
                                         }
-                                        .foregroundStyle(Palette.textSecondary)
-                                        .padding(.horizontal, 4)
-                                        ForEach(group.tasks) { TaskRow(task: $0) }
+                                        if !folded { ForEach(group.tasks) { TaskRow(task: $0) } }
                                     }
                                 }
                             }
