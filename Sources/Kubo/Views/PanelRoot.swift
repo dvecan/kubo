@@ -576,30 +576,30 @@ private struct ShortcutsList: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 20) {
             Text("Atajos de teclado")
                 .font(.wHeadline)
                 .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(shortcuts.indices, id: \.self) { i in
-                    GridRow {
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
                         Text(shortcuts[i].keys)
                             .font(.system(size: 13 * Font.textScale, weight: .semibold))
-                            .monospacedDigit()
                             .foregroundStyle(Palette.textPrimary)
-                            .gridColumnAlignment(.trailing)
+                            .frame(width: 44 * Font.textScale, alignment: .leading)
                         Text(shortcuts[i].action)
                             .font(.system(size: 13 * Font.textScale))
                             .foregroundStyle(Palette.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
         }
-        .padding(16)
-        .frame(width: 320)
+        .padding(20)
+        .frame(width: 400)
     }
 }
 
