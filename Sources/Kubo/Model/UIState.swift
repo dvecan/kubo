@@ -39,6 +39,8 @@ final class UIState: ObservableObject {
     @Published var confirmation: Confirmation?
     /// +1 when moving to a later week, -1 to an earlier one (for the slide direction).
     @Published var weekDirection = 1
+    /// The date module shows the whole month instead of one week.
+    @Published var monthView = false
 
     /// What one panel was showing (the Kubo panel, or a project's), kept while another one is in use.
     struct Saved {
@@ -54,30 +56,45 @@ final class UIState: ObservableObject {
         var showHistory = false
         var showProjects = false
         var search: String?
+        var monthView = false
     }
 
     var saved: Saved {
         get {
             Saved(weekStart: weekStart, selection: selection, space: space, projectFilter: projectFilter,
                   showCompleted: showCompleted, draft: draft, draftIsNew: draftIsNew, detail: detail,
-                  collapsed: collapsed, showHistory: showHistory, showProjects: showProjects, search: search)
+                  collapsed: collapsed, showHistory: showHistory, showProjects: showProjects, search: search, monthView: monthView)
         }
         set {
             weekStart = newValue.weekStart; selection = newValue.selection; space = newValue.space
             projectFilter = newValue.projectFilter; showCompleted = newValue.showCompleted
             draft = newValue.draft; draftIsNew = newValue.draftIsNew; detail = newValue.detail
             collapsed = newValue.collapsed; showHistory = newValue.showHistory; showProjects = newValue.showProjects
-            search = newValue.search
+            search = newValue.search; monthView = newValue.monthView
             showProjectPicker = false
             confirmation = nil
         }
     }
 
-    func goToday() {
-        let target = Cal.startOfWeek(Date())
+    func goToday() { go(to: Cal.today) }
+
+    /// Shows the week of `day`, with `day` selected.
+    func go(to day: Date) {
+        let target = Cal.startOfWeek(day)
         if target != weekStart { weekDirection = target > weekStart ? 1 : -1 }
         weekStart = target
-        selection = .day(Cal.today)
+        selection = .day(day)
+    }
+
+    /// The day the date module is about: the selected one, or the middle of the week shown.
+    var focusDay: Date {
+        if case .day(let day) = selection { return day }
+        return Cal.add(days: 3, to: weekStart)
+    }
+
+    /// Month view's arrows: the same day number in the next or previous month.
+    func shiftMonth(_ months: Int) {
+        go(to: Cal.cal.date(byAdding: .month, value: months, to: focusDay)!)
     }
 
     func shiftWeek(_ weeks: Int) {

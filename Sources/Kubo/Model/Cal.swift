@@ -46,6 +46,16 @@ enum Cal {
     private static let weekdayShort = { let f = DateFormatter(); f.locale = locale; f.dateFormat = "EEE d"; return f }()
 
     /// "diciembre 2026", like the week title.
+    /// ("diciembre", "2026"), like `weekTitle`.
+    static func monthTitleParts(_ date: Date) -> (range: String, year: String) {
+        (monthName.string(from: date), String(cal.component(.year, from: date)))
+    }
+
+    /// First day of the month of `date`.
+    static func firstOfMonth(_ date: Date) -> Date {
+        cal.date(from: cal.dateComponents([.year, .month], from: date))!
+    }
+
     static func monthTitle(_ date: Date) -> String { "\(monthName.string(from: date)) \(cal.component(.year, from: date))" }
 
     /// ("14 – 20 diciembre", "2026"), or ("28 dic – 3 ene", "2027") when the week spans two months.

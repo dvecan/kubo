@@ -84,6 +84,8 @@
 "Idioma" = "Language";
 "Imagen %@" = "Image %@";
 "Ir a hoy (⌘T)" = "Go to today (⌘T)";
+"Ver mes" = "Show month";
+"Ver semana" = "Show week";
 "Kubo no puede usar el micrófono" = "Kubo can’t use the microphone";
 "L M X J V S D" = "M T W T F S S";
 "Limpiar" = "Clear";

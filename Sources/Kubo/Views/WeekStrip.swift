@@ -8,9 +8,15 @@ struct WeekStrip: View {
     var body: some View {
         // Undated tasks live in the tray button of the header.
         ZStack {
-            days
-                .id(ui.weekStart)
-                .transition(weekTransition)
+            if ui.monthView {
+                month
+                    .id(Cal.firstOfMonth(ui.focusDay))
+                    .transition(weekTransition)
+            } else {
+                days
+                    .id(ui.weekStart)
+                    .transition(weekTransition)
+            }
         }
         .clipped()
     }
@@ -18,11 +24,47 @@ struct WeekStrip: View {
     private var days: some View {
         HStack(spacing: 0) {
             ForEach(Array(Cal.days(ofWeek: ui.weekStart).enumerated()), id: \.offset) { i, day in
-                DayCell(letter: Cal.letters[i], day: day,
-                        priorities: priorities(store.tasks(for: .day(day), done: false, ui: ui)),
-                        selected: ui.selection == .day(day), namespace: selectionNS) {
-                    withAnimation(Motion.snappy) { ui.selection = .day(day) }
+                cell(day, letter: Cal.letters[i])
+            }
+        }
+    }
+
+    /// The weeks that cover the month, letters once on top; days of other months left blank.
+    private var month: some View {
+        let first = Cal.firstOfMonth(ui.focusDay)
+        let next = Cal.cal.date(byAdding: .month, value: 1, to: first)!
+        let weeks = (Cal.cal.dateComponents([.day], from: Cal.startOfWeek(first), to: next).day! + 6) / 7
+        return VStack(spacing: 8) {
+            HStack(spacing: 0) {
+                ForEach(Cal.letters.indices, id: \.self) { i in
+                    Text(Cal.letters[i])
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
                 }
+            }
+            ForEach(0..<weeks, id: \.self) { w in
+                HStack(spacing: 0) {
+                    ForEach(Cal.days(ofWeek: Cal.add(days: 7 * w, to: Cal.startOfWeek(first))), id: \.self) { day in
+                        if Cal.cal.isDate(day, equalTo: first, toGranularity: .month) {
+                            cell(day, letter: nil)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func cell(_ day: Date, letter: String?) -> some View {
+        DayCell(letter: letter, day: day,
+                priorities: priorities(store.tasks(for: .day(day), done: false, ui: ui)),
+                selected: ui.selection == .day(day), namespace: selectionNS) {
+            withAnimation(Motion.snappy) {
+                ui.selection = .day(day)
+                ui.weekStart = Cal.startOfWeek(day)  // back in the week view, the week of the day picked
             }
         }
     }
@@ -67,7 +109,7 @@ private struct SelectionCircle: View {
 }
 
 private struct DayCell: View {
-    let letter: String
+    let letter: String?
     let day: Date
     let priorities: [Priority]
     let selected: Bool
@@ -81,9 +123,11 @@ private struct DayCell: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                Text(letter)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isToday ? Palette.today : Palette.textSecondary)
+                if let letter {
+                    Text(letter)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(isToday ? Palette.today : Palette.textSecondary)
+                }
                 Text("\(Cal.cal.component(.day, from: day))")
                     .font(.system(size: 16, weight: isToday || selected ? .semibold : .regular))
                     .monospacedDigit()

@@ -5,7 +5,7 @@ Kubo is a to-do app for macOS that lives on an edge of the screen. It starts at 
 ## What it does
 
 - **A tab on the edge.** Drag it to the left, right or bottom edge, at any height: as it gets close, the edge pulls it in and it blends with it. It remembers where you left it and shows how many tasks you have left today.
-- **The week at a glance.** Each day shows dots for its pending priorities. Pick a day and the list shows only its tasks. The tray icon, next to ⋯, opens the tasks with no date.
+- **The week at a glance.** Each day shows dots for its pending priorities. Pick a day and the list shows only its tasks. The calendar button switches to the whole month, to reach far dates quickly. The tray icon, next to ⋯, opens the tasks with no date.
 - **Nothing gets left behind.** Unfinished tasks from past days move to today on their own. Hover over a dated task to see Postpone, to move it to another day or leave it without a date.
 - **Search.** The magnifier, next to ⋯, searches every task by title, notes or project (⌘F).
 - **Complete tasks.** Priority (high, medium, low), optional day and time, notes, voice notes, links and attachments (copied into Kubo). Drop files or screenshots anywhere on the form to attach them. To complete a task from its details, hold the button down for 3 seconds.

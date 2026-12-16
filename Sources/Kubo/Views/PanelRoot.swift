@@ -229,7 +229,7 @@ struct PanelContent: View {
                 SearchResults(query: query).transition(.opacity)
             } else {
                 WeekStrip()
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.card))
                 TaskList()
             }
@@ -273,7 +273,7 @@ struct PanelHeader: View {
     @State private var moreOpen = false
 
     var body: some View {
-        let title = Cal.weekTitle(weekStart: ui.weekStart)
+        let title = ui.monthView ? Cal.monthTitleParts(ui.focusDay) : Cal.weekTitle(weekStart: ui.weekStart)
         VStack(spacing: 24) {
             HStack(spacing: 8) {
                 // Opened from a project's tab: that project, and only a way to take it off the edge.
@@ -302,12 +302,15 @@ struct PanelHeader: View {
                     .animation(Motion.spring, value: ui.weekStart)
                 Spacer()
                 HStack(spacing: 2) {
-                    IconButton(symbol: "chevron.left", label: "Semana anterior") {
-                        withAnimation(Motion.spring) { ui.shiftWeek(-1) }
+                    IconButton(symbol: "calendar", label: ui.monthView ? "Ver semana" : "Ver mes", active: ui.monthView) {
+                        withAnimation(Motion.spring) { ui.monthView.toggle() }
+                    }
+                    IconButton(symbol: "chevron.left", label: ui.monthView ? "Mes anterior" : "Semana anterior") {
+                        withAnimation(Motion.spring) { ui.monthView ? ui.shiftMonth(-1) : ui.shiftWeek(-1) }
                     }
                     TodayButton()
-                    IconButton(symbol: "chevron.right", label: "Semana siguiente") {
-                        withAnimation(Motion.spring) { ui.shiftWeek(1) }
+                    IconButton(symbol: "chevron.right", label: ui.monthView ? "Mes siguiente" : "Semana siguiente") {
+                        withAnimation(Motion.spring) { ui.monthView ? ui.shiftMonth(1) : ui.shiftWeek(1) }
                     }
                 }
             }

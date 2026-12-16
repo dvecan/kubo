@@ -4,6 +4,8 @@ import SwiftUI
 struct IconButton: View {
     let symbol: String
     let label: LocalizedStringKey
+    /// On, for a button that toggles a mode.
+    var active = false
     var action: () -> Void
     @State private var hovering = false
 
@@ -11,9 +13,9 @@ struct IconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(hovering ? Palette.textPrimary : Palette.textSecondary)
+                .foregroundStyle(active ? Palette.accentText : hovering ? Palette.textPrimary : Palette.textSecondary)
                 .frame(width: 30, height: 30)
-                .background(Circle().fill(hovering ? Palette.cardHover : .clear))
+                .background(Circle().fill(hovering ? Palette.cardHover : active ? Palette.control : .clear))
                 .contentShape(Circle())
         }
         .buttonStyle(PressStyle())

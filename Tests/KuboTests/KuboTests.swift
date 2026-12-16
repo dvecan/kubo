@@ -103,6 +103,28 @@ final class KuboTests: XCTestCase {
         return dir
     }
 
+    /// Jumping to a far day shows its week, with that day selected.
+    @MainActor
+    func testGoToFarDate() {
+        let ui = UIState()
+        let day = Cal.add(days: 400, to: Cal.today)
+        ui.go(to: day)
+        XCTAssertEqual(ui.weekStart, Cal.startOfWeek(day))
+        XCTAssertEqual(ui.selection, .day(day))
+        XCTAssertEqual(ui.weekDirection, 1)
+    }
+
+    /// Month view's arrows keep the day number, clamped to the shorter month.
+    @MainActor
+    func testShiftMonthClampsDay() {
+        let ui = UIState()
+        let jan31 = Cal.cal.date(from: DateComponents(year: 2027, month: 1, day: 31))!
+        ui.go(to: jan31)
+        ui.shiftMonth(1)
+        XCTAssertEqual(ui.selection, .day(Cal.cal.date(from: DateComponents(year: 2027, month: 2, day: 28))!))
+        XCTAssertEqual(ui.weekStart, Cal.startOfWeek(ui.focusDay))
+    }
+
     /// A project's panel keeps its own filters and day; going back restores the Kubo panel's.
     @MainActor
     func testPanelStateIsRestoredWhole() {
