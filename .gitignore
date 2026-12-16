@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+# Local tooling for Claude Code, not part of the app
+.claude/
+skills-lock.json

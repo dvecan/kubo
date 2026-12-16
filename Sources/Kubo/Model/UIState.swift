@@ -1,0 +1,126 @@
+import Foundation
+
+enum DaySelection: Hashable {
+    case day(Date)
+    case undated
+}
+
+/// What the panel is showing. Not saved between launches, except the filters.
+@MainActor
+final class UIState: ObservableObject {
+    @Published var weekStart = Cal.startOfWeek(Date())
+    @Published var selection: DaySelection = .day(Cal.today)
+    @Published var space: Space? = nil
+    @Published var projectFilter: Set<UUID> = []
+    /// Whether the "Completadas" section at the end of the list is unfolded.
+    @Published var showCompleted = false
+    /// The task being created or edited. When set, the panel shows the form.
+    @Published var draft: TodoTask?
+    @Published var draftIsNew = false
+    /// The task shown read-only. The form, when open, goes on top of it.
+    @Published var detail: UUID?
+    /// Project groups folded in the list (`nil`: tasks without a project).
+    @Published var collapsed: Set<UUID?> = []
+    @Published var showProjectPicker = false
+    /// The list of every completed task, opened from the "…" menu.
+    @Published var showHistory = false
+    /// +1 when moving to a later week, -1 to an earlier one (for the slide direction).
+    @Published var weekDirection = 1
+
+    func goToday() {
+        let target = Cal.startOfWeek(Date())
+        if target != weekStart { weekDirection = target > weekStart ? 1 : -1 }
+        weekStart = target
+        selection = .day(Cal.today)
+    }
+
+    func shiftWeek(_ weeks: Int) {
+        weekDirection = weeks > 0 ? 1 : -1
+        weekStart = Cal.add(days: 7 * weeks, to: weekStart)
+        if case .day(let d) = selection {
+            selection = .day(Cal.add(days: 7 * weeks, to: d))
+        }
+    }
+
+    func newTask() {
+        var task = TodoTask()
+        if case .day(let d) = selection { task.day = d }
+        // Start with the projects the list is filtered by.
+        task.projectIDs = Array(projectFilter)
+        draft = task
+        draftIsNew = true
+    }
+
+    func edit(_ task: TodoTask) {
+        draft = task
+        draftIsNew = false
+        if let day = task.day {
+            weekStart = Cal.startOfWeek(day)
+            selection = .day(day)
+        } else {
+            selection = .undated
+        }
+    }
+}
+
+extension Store {
+    /// Whether a task passes the space and project filters.
+    func passesFilters(_ task: TodoTask, ui: UIState) -> Bool {
+        if !ui.projectFilter.isEmpty, Set(task.projectIDs).isDisjoint(with: ui.projectFilter) { return false }
+        if let space = ui.space {
+            return task.projectIDs.contains { project($0)?.space == space }
+        }
+        return true
+    }
+
+    func tasks(for selection: DaySelection, done: Bool, ui: UIState) -> [TodoTask] {
+        let list = tasks.filter { task in
+            guard task.isDone == done, passesFilters(task, ui: ui) else { return false }
+            switch selection {
+            case .day(let d): return task.day == d
+            case .undated: return task.day == nil
+            }
+        }
+        if done {
+            return list.sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+        }
+        // Pending tasks keep the order the user gave them by dragging; new ones go last.
+        return list
+    }
+}
+
+extension Store {
+    /// Tasks under their project, in the order of the projects; those without one go last.
+    /// A task in several projects goes under the first (the first in `preferring`, if any).
+    func byProject(_ tasks: [TodoTask], preferring: Set<UUID> = []) -> [(id: UUID?, project: Project?, tasks: [TodoTask])] {
+        var byProject: [UUID?: [TodoTask]] = [:]
+        for task in tasks {
+            let known = task.projectIDs.filter { project($0) != nil }
+            let key = known.first { preferring.contains($0) } ?? known.first
+            byProject[key, default: []].append(task)
+        }
+        var out = projects.compactMap { p in byProject[p.id].map { (id: Optional(p.id), project: Optional(p), tasks: $0) } }
+        if let rest = byProject[nil] { out.append((id: nil, project: nil, tasks: rest)) }
+        return out
+    }
+
+    /// Completed tasks whose title, notes or project name contain `query`,
+    /// by the day they were completed, newest first.
+    func completedByDay(matching query: String = "") -> [(day: Date, tasks: [TodoTask])] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let done = tasks
+            .filter { task in
+                task.isDone && (q.isEmpty
+                    || task.title.localizedStandardContains(q)
+                    || task.notes.localizedStandardContains(q)
+                    || task.projectIDs.contains { project($0)?.name.localizedStandardContains(q) == true })
+            }
+            .sorted { $0.completedAt! > $1.completedAt! }
+        var out: [(day: Date, tasks: [TodoTask])] = []
+        for task in done {
+            let day = Cal.cal.startOfDay(for: task.completedAt!)
+            if out.last?.day == day { out[out.count - 1].tasks.append(task) } else { out.append((day, [task])) }
+        }
+        return out
+    }
+}
