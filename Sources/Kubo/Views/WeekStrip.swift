@@ -7,59 +7,60 @@ struct WeekStrip: View {
 
     var body: some View {
         // Undated tasks live in the tray button of the header.
+        // The week is one row of its month: the month opens around it, the other weeks fading in above and below,
+        // instead of one view sliding away for another. Moving to another month slides the whole page.
+        let first = Cal.firstOfMonth(ui.focusDay)
         ZStack {
-            if ui.monthView {
-                month
-                    .id(Cal.firstOfMonth(ui.focusDay))
-                    .transition(weekTransition)
-            } else {
-                days
-                    .id(ui.weekStart)
-                    .transition(weekTransition)
+            VStack(spacing: 6) {
+                letters
+                ForEach(ui.monthView ? weeks(of: first) : [ui.weekStart], id: \.self) { start in
+                    week(start, month: ui.monthView ? first : nil)
+                        .transition(rowTransition)
+                }
             }
+            .id(first)
+            .transition(weekTransition)
         }
         .clipped()
     }
 
-    private var days: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(Cal.days(ofWeek: ui.weekStart).enumerated()), id: \.offset) { i, day in
-                cell(day, letter: Cal.letters[i])
+    /// Once on top; today's letter stands out while its week is shown.
+    private var letters: some View {
+        let todayColumn = !ui.monthView && Cal.startOfWeek(Cal.today) == ui.weekStart
+            ? Cal.cal.dateComponents([.day], from: ui.weekStart, to: Cal.today).day : nil
+        return HStack(spacing: 0) {
+            ForEach(Cal.letters.indices, id: \.self) { i in
+                Text(Cal.letters[i])
+                    .font(.system(size: 12 * Font.textScale, weight: .medium))
+                    .foregroundStyle(i == todayColumn ? Palette.today : Palette.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
             }
         }
     }
 
-    /// The weeks that cover the month, letters once on top; days of other months left blank.
-    private var month: some View {
-        let first = Cal.firstOfMonth(ui.focusDay)
+    /// The weeks that cover the month.
+    private func weeks(of first: Date) -> [Date] {
         let next = Cal.cal.date(byAdding: .month, value: 1, to: first)!
-        let weeks = (Cal.cal.dateComponents([.day], from: Cal.startOfWeek(first), to: next).day! + 6) / 7
-        return VStack(spacing: 8) {
-            HStack(spacing: 0) {
-                ForEach(Cal.letters.indices, id: \.self) { i in
-                    Text(Cal.letters[i])
-                        .font(.system(size: 12 * Font.textScale, weight: .medium))
-                        .foregroundStyle(Palette.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
-                }
-            }
-            ForEach(0..<weeks, id: \.self) { w in
-                HStack(spacing: 0) {
-                    ForEach(Cal.days(ofWeek: Cal.add(days: 7 * w, to: Cal.startOfWeek(first))), id: \.self) { day in
-                        if Cal.cal.isDate(day, equalTo: first, toGranularity: .month) {
-                            cell(day, letter: nil)
-                        } else {
-                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                        }
-                    }
-                }
+        let count = (Cal.cal.dateComponents([.day], from: Cal.startOfWeek(first), to: next).day! + 6) / 7
+        return (0..<count).map { Cal.add(days: 7 * $0, to: Cal.startOfWeek(first)) }
+    }
+
+    /// In the month, days of other months fade out but keep their place, so the row does not jump.
+    private func week(_ start: Date, month: Date?) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Cal.days(ofWeek: start), id: \.self) { day in
+                let shown = month.map { Cal.cal.isDate(day, equalTo: $0, toGranularity: .month) } ?? true
+                cell(day)
+                    .opacity(shown ? 1 : 0)
+                    .allowsHitTesting(shown)
+                    .accessibilityHidden(!shown)
             }
         }
     }
 
-    private func cell(_ day: Date, letter: String?) -> some View {
-        DayCell(letter: letter, day: day,
+    private func cell(_ day: Date) -> some View {
+        DayCell(day: day,
                 priorities: priorities(store.tasks(for: .day(day), done: false, ui: ui)),
                 selected: ui.selection == .day(day), namespace: selectionNS) {
             withAnimation(Motion.snappy) {
@@ -69,8 +70,13 @@ struct WeekStrip: View {
         }
     }
 
+    /// Weeks coming and going as the month opens or closes; a week replacing another slides like a page.
+    private var rowTransition: AnyTransition {
+        ui.weekDirection == 0 || Motion.reduce ? .opacity : weekTransition
+    }
+
     private var weekTransition: AnyTransition {
-        guard !Motion.reduce else { return .opacity }
+        guard !Motion.reduce, ui.weekDirection != 0 else { return .opacity }
         let forward = ui.weekDirection > 0
         return .asymmetric(
             insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
@@ -109,7 +115,6 @@ private struct SelectionCircle: View {
 }
 
 private struct DayCell: View {
-    let letter: String?
     let day: Date
     let priorities: [Priority]
     let selected: Bool
@@ -123,11 +128,6 @@ private struct DayCell: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                if let letter {
-                    Text(letter)
-                        .font(.system(size: 12 * Font.textScale, weight: .medium))
-                        .foregroundStyle(isToday ? Palette.today : Palette.textSecondary)
-                }
                 Text("\(Cal.cal.component(.day, from: day))")
                     .font(.system(size: 16 * Font.textScale, weight: isToday || selected ? .semibold : .regular))
                     .monospacedDigit()

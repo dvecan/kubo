@@ -129,7 +129,7 @@ struct ProjectsManagerView: View {
                     withAnimation(Motion.spring) { ui.showProjects = false }
                 }
                 Text("Proyectos")
-                    .font(.system(size: 18 * Font.textScale, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
             }
@@ -140,7 +140,7 @@ struct ProjectsManagerView: View {
                         let projects = store.projects.filter { $0.space == space }
                         VStack(alignment: .leading, spacing: 8) {
                             Label(space.label, systemImage: space.symbol)
-                                .font(.system(size: 16 * Font.textScale, weight: .bold))
+                                .font(.system(size: 16 * Font.textScale, weight: .semibold))
                                 .foregroundStyle(Palette.textPrimary)
                                 .padding(.horizontal, 4)
                                 .accessibilityAddTraits(.isHeader)

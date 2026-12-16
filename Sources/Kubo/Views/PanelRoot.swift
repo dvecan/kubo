@@ -72,7 +72,7 @@ struct PanelRoot: View {
                         .transition(Motion.slide(.leading))
                 }
             }
-            .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 48) }
+            .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 44 + 16) }  // over "Nueva tarea" (44 tall), 16 apart like the rest of the scale
             .tint(Palette.switchOn)  // switches in black, not the system blue
             .padding(layout.insets)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -223,17 +223,20 @@ struct PanelContent: View {
     @EnvironmentObject private var ui: UIState
 
     var body: some View {
-        VStack(spacing: 20) {
+        // On a 4 pt scale, by what belongs together: the week title sits close to its strip (12),
+        // the day's list starts a new block (32), and "Nueva tarea" closes it (16).
+        VStack(spacing: 0) {
             PanelHeader().zIndex(1)  // its buttons' bubbles go over what is below
             if let query = ui.search, !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                SearchResults(query: query).transition(.opacity)
+                SearchResults(query: query).transition(.opacity).padding(.top, 24)
             } else {
                 WeekStrip()
                     .padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.card))
-                TaskList()
+                    .padding(.top, 12)
+                TaskList().padding(.top, 32)
             }
-            NewTaskBar()
+            NewTaskBar().padding(.top, 16)
         }
     }
 }
@@ -281,7 +284,7 @@ struct PanelHeader: View {
                 if let project = layout.project.flatMap({ store.project($0.id) }) {
                     ProjectIcon(project: project, size: 16)
                     Text(project.name)
-                        .font(.system(size: 18 * Font.textScale, weight: .bold))
+                        .font(.system(size: 18 * Font.textScale, weight: .semibold))
                         .foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
                     Spacer()
@@ -295,15 +298,17 @@ struct PanelHeader: View {
             }
             .animation(Motion.snappy, value: ui.search == nil)
             HStack(alignment: .center) {
-                (Text(title.range).font(.system(size: 24 * Font.textScale, weight: .bold)).foregroundColor(Palette.textPrimary)
-                 + Text(" \(title.year)").font(.system(size: 24 * Font.textScale, weight: .regular)).foregroundColor(Palette.textSecondary))
+                // Where the strip is, for moving around: below the day's own heading, which is what is read.
+                (Text(title.range).font(.system(size: 16 * Font.textScale, weight: .medium)).foregroundColor(Palette.textPrimary)
+                 + Text(" \(title.year)").font(.system(size: 16 * Font.textScale, weight: .regular)).foregroundColor(Palette.textSecondary))
                     .contentTransition(.opacity)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .animation(Motion.spring, value: ui.weekStart)
                 Spacer()
                 HStack(spacing: 2) {
-                    IconButton(symbol: "calendar", label: ui.monthView ? "Ver semana" : "Ver mes", active: ui.monthView) {
+                    IconButton(symbol: "calendar", label: ui.monthView ? "Ver semana" : "Ver mes", active: ui.monthView, tip: true) {
+                        ui.weekDirection = 0  // opening or closing the month, not moving: no slide
                         withAnimation(Motion.spring) { ui.monthView.toggle() }
                     }
                     IconButton(symbol: "chevron.left", label: ui.monthView ? "Mes anterior" : "Semana anterior") {

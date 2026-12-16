@@ -237,7 +237,6 @@ struct PomodoroTabView: View {
         }
         // Grows out of the edge as it starts ringing, and back in.
         .animation(Motion.reduce ? nil : .spring(response: 0.45, dampingFraction: 0.72), value: endedAt != nil)
-        .onHover { ($0 ? NSCursor.pointingHand : NSCursor.arrow).set() }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in if !pressed { pressed = true } }
             .onEnded { _ in pressed = false })

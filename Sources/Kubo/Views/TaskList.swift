@@ -14,18 +14,19 @@ struct TaskList: View {
     var body: some View {
         let tasks = store.tasks(for: ui.selection, done: false, ui: ui)
         let done = store.tasks(for: ui.selection, done: true, ui: ui)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 6) {
                 if ui.selection == .undated {
                     IconButton(symbol: "chevron.left", label: "Volver") {
                         withAnimation(Motion.spring) { ui.goToday() }
                     }
                 }
+                // The panel's largest text: the day whose tasks are listed is what you open Kubo for.
                 Text(title.main)
-                    .font(.system(size: 16 * Font.textScale, weight: .bold))
+                    .font(.system(size: 17 * Font.textScale, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 if let detail = title.detail {
-                    Text(detail).font(.system(size: 14 * Font.textScale)).foregroundStyle(Palette.textSecondary)
+                    Text(detail).font(.system(size: 17 * Font.textScale)).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
                 // A project's panel is already filtered by its project, and can't change it.
@@ -34,7 +35,6 @@ struct TaskList: View {
                     FilterButton()
                 }
             }
-            .padding(.horizontal, 4)
 
             ZStack(alignment: .top) {
                 if tasks.isEmpty && done.isEmpty {
@@ -44,11 +44,12 @@ struct TaskList: View {
                 } else {
                     ScrollView {
                         let groups = groups(tasks)
-                        LazyVStack(spacing: 22) {
+                        LazyVStack(spacing: 24) {
                             ForEach(groups, id: \.id) { group in
                                 // A project's own panel shows just its tasks: no header, so nothing can stay folded.
                                 let folded = layout.project == nil && ui.collapsed.contains(group.id)
-                                VStack(spacing: 10) {
+                                // Closer inside a project (8) than between projects (24), so each header owns its tasks.
+                                VStack(spacing: 8) {
                                     if layout.project != nil {
                                     } else if let project = group.project, editingProject?.id == project.id {
                                         // As in Gestionar proyectos. Not Binding($editingProject)!: the card is still read after it is nil.
@@ -94,7 +95,7 @@ struct TaskList: View {
                             }
                             if !done.isEmpty {
                                 // Out of the way at the end, folded until asked for; in the order they were done.
-                                VStack(spacing: 10) {
+                                VStack(spacing: 8) {
                                     GroupHeader(name: String(localized: "Completadas"), icon: Image(systemName: "checkmark.circle").font(.system(size: 12, weight: .medium)),
                                                 count: done.count, folded: !ui.showCompleted) {
                                         withAnimation(Motion.spring) { ui.showCompleted.toggle() }
@@ -175,8 +176,9 @@ struct TaskRow: View {
             CheckButton(priority: task.priority, done: looksDone, title: task.title, action: toggle)
 
             VStack(alignment: .leading, spacing: 5) {
+                // The content itself: above the project headings that group it.
                 Text(task.title)
-                    .font(.system(size: 14 * Font.textScale))
+                    .font(.system(size: 15 * Font.textScale))
                     .foregroundStyle(looksDone ? Palette.textSecondary : Palette.textPrimary)
                     .strikethrough(looksDone, color: Palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +205,7 @@ struct TaskRow: View {
 
             if !task.priority.marks.isEmpty {
                 Text(task.priority.marks)
-                    .font(.system(size: 14 * Font.textScale, weight: .bold))
+                    .font(.system(size: 15 * Font.textScale, weight: .semibold))
                     .foregroundStyle(looksDone ? Palette.textSecondary : task.priority.color)
                     .accessibilityLabel("Prioridad \(task.priority.label.lowercased())")
             }
@@ -368,7 +370,7 @@ struct GroupHeader<Icon: View>: View {
                     .frame(width: 12)
                 icon
                 Text(name)
-                    .font(.system(size: 13 * Font.textScale, weight: .semibold))
+                    .font(.system(size: 13 * Font.textScale, weight: .medium))
                     .lineLimit(1)
             }
             .foregroundStyle(Palette.textSecondary)
@@ -381,7 +383,6 @@ struct GroupHeader<Icon: View>: View {
             accessory
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
         .contentShape(Rectangle())  // the empty rest of the row folds too
     }
 }

@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let steps: [(String, () -> Void)] = [
             ("list", { self.ui.goToday() }),
             ("tomorrow", { self.ui.selection = .day(Cal.add(days: 1, to: Cal.today)) }),
+            ("month", { self.ui.goToday(); self.ui.monthView = true }),
             ("undated", { self.ui.selection = .undated }),
             ("completed", { self.ui.goToday(); self.ui.showCompleted = true }),
             ("detail", { self.ui.showCompleted = false; self.ui.detail = self.store.tasks.first?.id }),

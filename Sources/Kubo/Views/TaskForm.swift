@@ -24,7 +24,7 @@ struct TaskFormView: View {
             HStack {
                 IconButton(symbol: "chevron.left", label: "Volver") { cancel() }
                 Text(ui.draftIsNew ? String(localized: "Nueva tarea") : String(localized: "Editar tarea"))
-                    .font(.system(size: 18 * Font.textScale, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 if !ui.draftIsNew {

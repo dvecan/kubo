@@ -18,7 +18,7 @@ struct CompletedHistoryView: View {
                     withAnimation(Motion.spring) { ui.showHistory = false }
                 }
                 Text("Completadas")
-                    .font(.system(size: 18 * Font.textScale, weight: .bold))
+                    .font(.system(size: 18 * Font.textScale, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 // As in the other lists: a project's panel is already filtered by its project.
@@ -67,7 +67,7 @@ struct CompletedHistoryView: View {
                             VStack(alignment: .leading, spacing: 14) {
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(Cal.pastDay(day.day))
-                                        .font(.system(size: 16 * Font.textScale, weight: .bold))
+                                        .font(.system(size: 16 * Font.textScale, weight: .semibold))
                                         .foregroundStyle(Palette.textPrimary)
                                     Spacer()
                                     Text(day.tasks.count == 1 ? String(localized: "1 tarea") : String(localized: "\(day.tasks.count) tareas"))
