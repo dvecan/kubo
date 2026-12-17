@@ -5,6 +5,7 @@ struct ProjectPicker: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var ui: UIState
     @State private var query = ""
+    @State private var editing: Project?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -21,33 +22,45 @@ struct ProjectPicker: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Palette.card))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.hairline))
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(filtered) { project in row(project) }
-                    if filtered.isEmpty {
-                        Text("No hay proyectos con «\(query)»")
-                            .font(.wCaption)
-                            .foregroundStyle(Palette.textSecondary)
-                            .padding(.vertical, 8)
-                    }
-                    if !query.trimmingCharacters(in: .whitespaces).isEmpty && !exactMatch {
-                        Divider().padding(.vertical, 4)
-                        Button {
-                            let p = store.addProject(name: query)
-                            ui.projectFilter.insert(p.id)
-                            query = ""
-                        } label: {
-                            Label(String(localized: "Crear «\(query)»"), systemImage: "plus")
-                                .font(.wBody)
-                                .foregroundStyle(Palette.accentText)
-                                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                                .contentShape(Rectangle())
+            if let draft = editing {
+                // In place of the list, so the popover grows to show the whole editor.
+                // As in Gestionar proyectos. Not Binding($editing)!: the card is still read after it is nil.
+                ProjectEditorCard(project: Binding(get: { editing ?? draft }, set: { if editing != nil { editing = $0 } }),
+                                  confirmTitle: "Guardar") {
+                    withAnimation(Motion.snappy) { editing = nil }
+                } confirm: {
+                    if let editing { store.updateProject(editing) }
+                    withAnimation(Motion.snappy) { editing = nil }
+                }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(filtered) { project in row(project) }
+                        if filtered.isEmpty {
+                            Text("No hay proyectos con «\(query)»")
+                                .font(.wCaption)
+                                .foregroundStyle(Palette.textSecondary)
+                                .padding(.vertical, 8)
                         }
-                        .buttonStyle(.plain)
+                        if !query.trimmingCharacters(in: .whitespaces).isEmpty && !exactMatch {
+                            Divider().padding(.vertical, 4)
+                            Button {
+                                let p = store.addProject(name: query)
+                                ui.projectFilter.insert(p.id)
+                                query = ""
+                            } label: {
+                                Label(String(localized: "Crear «\(query)»"), systemImage: "plus")
+                                    .font(.wBody)
+                                    .foregroundStyle(Palette.accentText)
+                                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
+                .frame(maxHeight: 320)
             }
-            .frame(maxHeight: 320)
 
             HStack {
                 Text(ui.projectFilter.isEmpty ? String(localized: "Mostrando todo") : String(localized: "Filtro activo"))
@@ -83,7 +96,8 @@ struct ProjectPicker: View {
     private func row(_ project: Project) -> some View {
         ProjectPickerRow(project: project,
                          selected: ui.projectFilter.contains(project.id),
-                         count: store.pendingCount(project: project.id)) {
+                         count: store.pendingCount(project: project.id),
+                         edit: { withAnimation(Motion.snappy) { editing = project } }) {
             if ui.projectFilter.contains(project.id) {
                 ui.projectFilter.remove(project.id)
             } else {
@@ -97,11 +111,12 @@ struct ProjectPickerRow: View {
     let project: Project
     let selected: Bool
     let count: Int
+    let edit: () -> Void
     let toggle: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 2) {
             Button(action: toggle) {
                 HStack(spacing: 8) {
                     Image(systemName: selected ? "checkmark.square.fill" : "square")
@@ -118,8 +133,9 @@ struct ProjectPickerRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            IconButton(symbol: "pencil", label: "Editar \(project.name)", action: edit)
         }
-        .padding(.horizontal, 6)
+        .padding(.leading, 6)
         .frame(minHeight: 28)
         .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Palette.cardHover : .clear))
         .onHover { hovering = $0 }
