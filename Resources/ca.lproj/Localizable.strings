@@ -48,7 +48,6 @@
 "Cortar" = "Retallar";
 "Crear proyecto" = "Crear projecte";
 "Crear «%@»" = "Crear «%@»";
-"Crear «%@» en %@" = "Crear «%@» a %@";
 "Deshacer" = "Desfer";
 "Detalles" = "Detalls";
 "Detener grabación" = "Aturar la gravació";
@@ -64,7 +63,6 @@
 "Empieza %@ a las %@" = "Comença %@ a les %@";
 "En el borde" = "A la vora";
 "Esa hora ya ha pasado. Elige otra." = "Aquesta hora ja ha passat. Tria’n una altra.";
-"Espacio" = "Espai";
 "Fecha" = "Data";
 "Fecha y hora concretas…" = "Data i hora concretes…";
 "Filtrar" = "Filtrar";
@@ -111,7 +109,6 @@
 "Pausar" = "Pausar";
 "Pausar nota de voz" = "Pausar la nota de veu";
 "Pegar" = "Enganxar";
-"Personal" = "Personal";
 "Por la mañana · 9:00" = "Al matí · 9:00";
 "Por la tarde · 18:00" = "A la tarda · 18:00";
 "Posponer" = "Ajorna";
@@ -149,8 +146,6 @@
 "Sin proyecto" = "Sense projecte";
 "Sin proyectos" = "Sense projectes";
 "Sin resultados" = "Cap resultat";
-"Solo personal" = "Només personal";
-"Solo trabajo" = "Només feina";
 "Suelta para adjuntar" = "Deixa anar per adjuntar";
 "También puedes arrastrar archivos y capturas a cualquier parte del formulario" = "També pots arrossegar fitxers i captures a qualsevol part del formulari";
 "También se borran las copias de seguridad. Kubo quedará vacía." = "També s’esborren les còpies de seguretat. Kubo quedarà buida.";
@@ -164,7 +159,6 @@
 "Tiene nota de voz" = "Té nota de veu";
 "Tiene notas" = "Té notes";
 "Todo despejado" = "Tot fet";
-"Trabajo" = "Feina";
 "Turquesa" = "Turquesa";
 "Título" = "Títol";
 "Ver detalles" = "Veure detalls";

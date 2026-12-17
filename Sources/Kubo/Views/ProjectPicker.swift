@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Searchable project filter. Scales to dozens of projects across both spaces.
+/// Searchable project filter. Scales to dozens of projects.
 struct ProjectPicker: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var ui: UIState
@@ -23,10 +23,7 @@ struct ProjectPicker: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(spaces) { space in
-                        let list = filtered.filter { $0.space == space }
-                        if !list.isEmpty { section(space.label, list) }
-                    }
+                    ForEach(filtered) { project in row(project) }
                     if filtered.isEmpty {
                         Text("No hay proyectos con «\(query)»")
                             .font(.wCaption)
@@ -35,20 +32,18 @@ struct ProjectPicker: View {
                     }
                     if !query.trimmingCharacters(in: .whitespaces).isEmpty && !exactMatch {
                         Divider().padding(.vertical, 4)
-                        ForEach(spaces) { space in
-                            Button {
-                                let p = store.addProject(name: query, space: space)
-                                ui.projectFilter.insert(p.id)
-                                query = ""
-                            } label: {
-                                Label(String(localized: "Crear «\(query)» en \(space.label)"), systemImage: "plus")
-                                    .font(.wBody)
-                                    .foregroundStyle(Palette.accentText)
-                                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                        Button {
+                            let p = store.addProject(name: query)
+                            ui.projectFilter.insert(p.id)
+                            query = ""
+                        } label: {
+                            Label(String(localized: "Crear «\(query)»"), systemImage: "plus")
+                                .font(.wBody)
+                                .foregroundStyle(Palette.accentText)
+                                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -74,13 +69,9 @@ struct ProjectPicker: View {
         .onAppear { searchFocused = true }
     }
 
-    /// Only the selected space, or both when the filter is "Todo".
-    private var spaces: [Space] { ui.space.map { [$0] } ?? Space.allCases }
-
     private var filtered: [Project] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return store.projects
-            .filter { spaces.contains($0.space) }
             .filter { q.isEmpty || $0.name.localizedStandardContains(q) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -89,26 +80,14 @@ struct ProjectPicker: View {
         store.projects.contains { $0.name.localizedCaseInsensitiveCompare(query.trimmingCharacters(in: .whitespaces)) == .orderedSame }
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.wCaptionStrong)
-            .foregroundStyle(Palette.textSecondary)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ projects: [Project]) -> some View {
-        heading(title)
-        ForEach(projects) { project in
-            ProjectPickerRow(project: project,
-                             selected: ui.projectFilter.contains(project.id),
-                             count: store.pendingCount(project: project.id)) {
-                if ui.projectFilter.contains(project.id) {
-                    ui.projectFilter.remove(project.id)
-                } else {
-                    ui.projectFilter.insert(project.id)
-                }
+    private func row(_ project: Project) -> some View {
+        ProjectPickerRow(project: project,
+                         selected: ui.projectFilter.contains(project.id),
+                         count: store.pendingCount(project: project.id)) {
+            if ui.projectFilter.contains(project.id) {
+                ui.projectFilter.remove(project.id)
+            } else {
+                ui.projectFilter.insert(project.id)
             }
         }
     }

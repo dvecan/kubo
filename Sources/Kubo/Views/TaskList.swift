@@ -31,7 +31,6 @@ struct TaskList: View {
                 Spacer()
                 // A project's panel is already filtered by its project, and can't change it.
                 if layout.project == nil {
-                    SpaceToggles()
                     FilterButton()
                 }
             }

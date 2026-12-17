@@ -435,10 +435,10 @@ struct TaskFormView: View {
         .animation(Motion.snappy, value: newProject == nil)
     }
 
-    /// Opens the editor, so the new project gets its name, space, colour and icon before it exists.
+    /// Opens the editor, so the new project gets its name, colour and icon before it exists.
     private func startCreating(_ name: String) {
         withAnimation(Motion.snappy) {
-            newProject = Project(name: name, space: ui.space ?? .personal)
+            newProject = Project(name: name)
         }
     }
 
@@ -613,22 +613,9 @@ private struct ProjectSearch: View {
             .background(Capsule().fill(Palette.control))
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(Space.allCases) { space in
-                        let projects = matches.filter { $0.space == space }
-                        if !projects.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Label(space.label, systemImage: space.symbol)
-                                    .font(.wCaptionStrong)
-                                    .foregroundStyle(Palette.textSecondary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.bottom, 2)
-                                    .accessibilityAddTraits(.isHeader)
-                                ForEach(projects) { project in
-                                    ProjectChoice(project: project, on: selected.contains(project.id)) { toggle(project.id) }
-                                }
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(matches) { project in
+                        ProjectChoice(project: project, on: selected.contains(project.id)) { toggle(project.id) }
                     }
                     if matches.isEmpty && !canCreate {
                         Text("Sin proyectos").font(.wBody).foregroundStyle(Palette.textSecondary).padding(.horizontal, 10)

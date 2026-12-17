@@ -23,7 +23,6 @@ struct CompletedHistoryView: View {
                 Spacer()
                 // As in the other lists: a project's panel is already filtered by its project.
                 if layout.project == nil {
-                    SpaceToggles()
                     FilterButton()
                 }
             }

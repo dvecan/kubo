@@ -48,7 +48,6 @@
 "Cortar" = "Cut";
 "Crear proyecto" = "Create project";
 "Crear «%@»" = "Create “%@”";
-"Crear «%@» en %@" = "Create “%@” in %@";
 "Deshacer" = "Undo";
 "Detalles" = "Details";
 "Detener grabación" = "Stop recording";
@@ -64,7 +63,6 @@
 "Empieza %@ a las %@" = "Starts %@ at %@";
 "En el borde" = "On the edge";
 "Esa hora ya ha pasado. Elige otra." = "That time has already passed. Choose another.";
-"Espacio" = "Space";
 "Fecha" = "Date";
 "Fecha y hora concretas…" = "Specific date and time…";
 "Filtrar" = "Filter";
@@ -111,7 +109,6 @@
 "Pausar" = "Pause";
 "Pausar nota de voz" = "Pause voice note";
 "Pegar" = "Paste";
-"Personal" = "Personal";
 "Por la mañana · 9:00" = "In the morning · 9:00";
 "Por la tarde · 18:00" = "In the evening · 18:00";
 "Posponer" = "Postpone";
@@ -149,8 +146,6 @@
 "Sin proyecto" = "No project";
 "Sin proyectos" = "No projects";
 "Sin resultados" = "No results";
-"Solo personal" = "Personal only";
-"Solo trabajo" = "Work only";
 "Suelta para adjuntar" = "Drop to attach";
 "También puedes arrastrar archivos y capturas a cualquier parte del formulario" = "You can also drag files and screenshots anywhere on the form";
 "También se borran las copias de seguridad. Kubo quedará vacía." = "Backups are deleted too. Kubo will be empty.";
@@ -164,7 +159,6 @@
 "Tiene nota de voz" = "Has a voice note";
 "Tiene notas" = "Has notes";
 "Todo despejado" = "All clear";
-"Trabajo" = "Work";
 "Turquesa" = "Teal";
 "Título" = "Title";
 "Ver detalles" = "View details";

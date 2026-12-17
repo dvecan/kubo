@@ -23,24 +23,6 @@ struct ProjectEditor: View {
             .frame(height: 34)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.control))
 
-            heading("Espacio")
-            HStack(spacing: 6) {
-                ForEach(Space.allCases) { space in
-                    let on = project.space == space
-                    Button { project.space = space } label: {
-                        Label(space.label, systemImage: space.symbol)
-                            .font(.system(size: 13 * Font.textScale, weight: on ? .semibold : .regular))
-                            .foregroundStyle(on ? Palette.onAccent : Palette.textPrimary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 26)
-                            .background(Capsule().fill(on ? Palette.accent : Palette.control))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-
             heading("Color")
             HStack(spacing: 6) {
                 ForEach(Palette.projectColors.indices, id: \.self) { i in
@@ -135,31 +117,21 @@ struct ProjectsManagerView: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    ForEach(Space.allCases) { space in
-                        let projects = store.projects.filter { $0.space == space }
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(space.label, systemImage: space.symbol)
-                                .font(.system(size: 16 * Font.textScale, weight: .semibold))
-                                .foregroundStyle(Palette.textPrimary)
-                                .padding(.horizontal, 4)
-                                .accessibilityAddTraits(.isHeader)
-                            if projects.isEmpty {
-                                Text("Sin proyectos").font(.wBody).foregroundStyle(Palette.textSecondary).padding(.horizontal, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    if store.projects.isEmpty {
+                        Text("Sin proyectos").font(.wBody).foregroundStyle(Palette.textSecondary).padding(.horizontal, 4)
+                    }
+                    ForEach(store.projects) { project in
+                        if editing?.id == project.id {
+                            // Not Binding($editing)!: the card is still read, and its name field still writes, after editing is nil.
+                            ProjectEditorCard(project: Binding(get: { editing ?? project }, set: { if editing != nil { editing = $0 } }), confirmTitle: "Guardar") {
+                                withAnimation(Motion.snappy) { editing = nil }
+                            } confirm: {
+                                if let editing { store.updateProject(editing) }
+                                withAnimation(Motion.snappy) { editing = nil }
                             }
-                            ForEach(projects) { project in
-                                if editing?.id == project.id {
-                                    // Not Binding($editing)!: the card is still read, and its name field still writes, after editing is nil.
-                                    ProjectEditorCard(project: Binding(get: { editing ?? project }, set: { if editing != nil { editing = $0 } }), confirmTitle: "Guardar") {
-                                        withAnimation(Motion.snappy) { editing = nil }
-                                    } confirm: {
-                                        if let editing { store.updateProject(editing) }
-                                        withAnimation(Motion.snappy) { editing = nil }
-                                    }
-                                } else {
-                                    row(project)
-                                }
-                            }
+                        } else {
+                            row(project)
                         }
                     }
                 }
@@ -180,7 +152,7 @@ struct ProjectsManagerView: View {
                 .transition(.opacity.combined(with: .offset(y: 8)))
             } else {
                 Button {
-                    withAnimation(Motion.snappy) { newProject = Project(name: "", space: ui.space ?? .personal) }
+                    withAnimation(Motion.snappy) { newProject = Project(name: "") }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "plus").font(.system(size: 14, weight: .semibold))

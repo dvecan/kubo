@@ -9,7 +9,7 @@ Kubo is a to-do app for macOS that lives on an edge of the screen. It starts at 
 - **Nothing gets left behind.** Unfinished tasks from past days move to today on their own. Hover over a dated task to see Postpone, to move it to another day or leave it without a date.
 - **Search.** The magnifier, next to ⋯, searches every task by title, notes or project (⌘F).
 - **Complete tasks.** Priority (high, medium, low), optional day and time, notes, voice notes, links and attachments (copied into Kubo). Drop files or screenshots anywhere on the form to attach them. To complete a task from its details, hold the button down for 3 seconds.
-- **Projects and spaces.** Each project belongs to Work or Personal and has its own colour and icon. Double-click a project's name in the list to edit it, or use ⋯ › Manage projects. Filter by space with one click and search among dozens of projects (⌘P).
+- **Projects.** Each project has its own colour and icon. Double-click a project's name in the list to edit it, or use ⋯ › Manage projects. Search and filter among dozens of projects (⌘P).
 - **Projects on the edge.** Pin the projects you use most, from Manage projects or with the pin next to their name in the list. Each gets its own tab and panel, which keeps its own state, apart from the main panel. Unpin it from its panel.
 - **A tab always at hand.** Hover over a tab and a «+» appears to create a task right away.
 - **History.** Completed tasks, in the ⋯ menu, are grouped by day and by project, with search.

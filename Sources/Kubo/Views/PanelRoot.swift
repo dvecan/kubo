@@ -465,34 +465,6 @@ private struct TodayButton: View {
     }
 }
 
-/// One icon per space, to see only work or only personal tasks. The chosen one again shows both.
-struct SpaceToggles: View {
-    @EnvironmentObject private var ui: UIState
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Space.allCases) { space in
-                let on = ui.space == space
-                Button {
-                    withAnimation(Motion.spring) { ui.space = on ? nil : space }
-                } label: {
-                    Image(systemName: space.symbol)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(on ? Palette.onAccent : Palette.textSecondary)
-                        .frame(width: 30, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Palette.accent : Palette.control))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .animation(Motion.hover, value: on)
-                .help(space == .work ? String(localized: "Solo trabajo") : String(localized: "Solo personal"))
-                .accessibilityLabel(space == .work ? String(localized: "Solo trabajo") : String(localized: "Solo personal"))
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
-}
-
 /// Project filter. When on it says which projects, with a × to clear it.
 struct FilterButton: View {
     @EnvironmentObject private var store: Store

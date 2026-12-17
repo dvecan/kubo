@@ -20,26 +20,17 @@ enum Priority: Int, Codable, CaseIterable, Identifiable, Comparable {
     static func < (a: Priority, b: Priority) -> Bool { a.rawValue < b.rawValue }
 }
 
-enum Space: String, Codable, CaseIterable, Identifiable {
-    case work, personal
-
-    var id: String { rawValue }
-    var label: String { self == .work ? String(localized: "Trabajo") : String(localized: "Personal") }
-    var symbol: String { self == .work ? "briefcase" : "person" }
-}
-
 struct Project: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
-    var space: Space
     /// Shown as its own tab next to the Kubo tab.
     var docked = false
     /// Index into `Palette.projectColors`; `nil` picks one from the id.
     var colorIndex: Int?
-    /// SF Symbol chosen by the user; `nil` uses the space's icon.
+    /// SF Symbol chosen by the user; `nil` shows a folder.
     var icon: String?
 
-    var symbol: String { icon ?? space.symbol }
+    var symbol: String { icon ?? "folder" }
 
     /// The icons offered in the picker: line icons only, like the rest of the app.
     static let icons = [

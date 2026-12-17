@@ -309,7 +309,7 @@ final class ProjectTabs {
         window.isMovable = false
         // Appear and disappear at once, together with the Kubo tab (no system fade).
         window.animationBehavior = .none
-        let host = ProjectTabHost(rootView: ProjectTabView(project: Project(name: "", space: .work), count: 0, edge: .right, undock: {}, newTask: {}))
+        let host = ProjectTabHost(rootView: ProjectTabView(project: Project(name: ""), count: 0, edge: .right, undock: {}, newTask: {}))
         host.id = id
         host.owner = self
         window.contentView = host

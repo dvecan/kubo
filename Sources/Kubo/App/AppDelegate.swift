@@ -127,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         projectTabs.snapshots(into: dir, name: "right")
         layoutProjectTabs()
         projectTabs.snapshots(into: dir, name: tab.edge.rawValue)
-        var sample = Project(name: "Kubo app", space: .work, colorIndex: 5, icon: "laptopcomputer")
+        var sample = Project(name: "Kubo app", colorIndex: 5, icon: "laptopcomputer")
         let picker = ProjectEditorCard(project: Binding(get: { sample }, set: { sample = $0 }), confirmTitle: "Crear proyecto",
                                        cancel: {}, confirm: {})
             .frame(width: 400).padding(10).background(Palette.panel).environment(\.colorScheme, .dark)
@@ -240,7 +240,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// With `newTask`, it opens on a new task for today in that project.
     func openPanel(project id: UUID, newTask: Bool = false) {
         useState(of: id)
-        ui.space = nil
         ui.projectFilter = [id]
         if ui.draft == nil {
             ui.goToday()

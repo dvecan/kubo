@@ -53,7 +53,7 @@ final class Store: ObservableObject {
     }
 
     private static var defaultProjects: [Project] {
-        [Project(name: String(localized: "General"), space: .work), Project(name: String(localized: "Casa"), space: .personal)]
+        [Project(name: String(localized: "General"), icon: "briefcase"), Project(name: String(localized: "Casa"), icon: "house")]
     }
 
     private var backupDirectory: URL { directory.appendingPathComponent("Backups", isDirectory: true) }
@@ -282,12 +282,12 @@ final class Store: ObservableObject {
     func project(_ id: UUID) -> Project? { projects.first { $0.id == id } }
 
     @discardableResult
-    func addProject(name: String, space: Space) -> Project {
+    func addProject(name: String) -> Project {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let existing = projects.first(where: { $0.space == space && $0.name.localizedCaseInsensitiveCompare(clean) == .orderedSame }) {
+        if let existing = projects.first(where: { $0.name.localizedCaseInsensitiveCompare(clean) == .orderedSame }) {
             return existing
         }
-        let project = Project(name: clean, space: space)
+        let project = Project(name: clean)
         projects.append(project)
         save()
         return project
@@ -303,7 +303,7 @@ final class Store: ObservableObject {
         save()
     }
 
-    /// Saves a project's name, space, colour and icon.
+    /// Saves a project's name, colour and icon.
     func updateProject(_ project: Project) {
         guard let i = projects.firstIndex(where: { $0.id == project.id }) else { return }
         var p = project
@@ -314,11 +314,11 @@ final class Store: ObservableObject {
         save()
     }
 
-    /// Adds a project made in the editor; one with the same name in the same space is reused.
+    /// Adds a project made in the editor; one with the same name is reused.
     func createProject(_ draft: Project) -> Project {
         var p = draft
         p.name = p.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let existing = projects.first(where: { $0.space == p.space && $0.name.localizedCaseInsensitiveCompare(p.name) == .orderedSame }) {
+        if let existing = projects.first(where: { $0.name.localizedCaseInsensitiveCompare(p.name) == .orderedSame }) {
             return existing
         }
         projects.append(p)
@@ -371,16 +371,16 @@ final class Store: ObservableObject {
     /// Several scenarios at once: a busy today, overdue tasks, the rest of the week, next week,
     /// undated tasks, long names, tasks in several projects or none, and a history of completed ones.
     private func seedDemo() {
-        let kubo = Project(name: "Kubo app", space: .work, docked: true)
-        let ds = Project(name: "Design system", space: .work)
-        let acme = Project(name: "Cliente Acme", space: .work, docked: true)
-        let research = Project(name: "Investigación de usuarios Q1 con entrevistas", space: .work)
-        let casa = Project(name: "Casa", space: .personal)
-        let viajes = Project(name: "Vacaciones de verano", space: .personal)
-        let salud = Project(name: "Salud", space: .personal)
-        let ingles = Project(name: "Academia de inglés", space: .personal)
+        let kubo = Project(name: "Kubo app", docked: true)
+        let ds = Project(name: "Design system")
+        let acme = Project(name: "Cliente Acme", docked: true)
+        let research = Project(name: "Investigación de usuarios Q1 con entrevistas")
+        let casa = Project(name: "Casa")
+        let viajes = Project(name: "Vacaciones de verano")
+        let salud = Project(name: "Salud")
+        let ingles = Project(name: "Academia de inglés")
         projects = [kubo, ds, acme, research, casa, viajes, salud, ingles,
-                    Project(name: "Onboarding", space: .work)]  // a project with no tasks
+                    Project(name: "Onboarding")]  // a project with no tasks
         for i in projects.indices { projects[i].colorIndex = i % Palette.projectColors.count }
 
         func day(_ offset: Int) -> Date { Cal.add(days: offset, to: Cal.today) }

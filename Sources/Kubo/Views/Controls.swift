@@ -61,7 +61,7 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// A project shown as quiet secondary text with its space icon.
+/// A project shown as quiet secondary text with its icon.
 struct ProjectLabel: View {
     let project: Project
     var body: some View {

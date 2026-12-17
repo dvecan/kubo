@@ -34,13 +34,20 @@ extension TodoTask {
 }
 
 extension Project {
-    enum CodingKeys: String, CodingKey { case id, name, space, docked, colorIndex, icon }
+    enum CodingKeys: String, CodingKey { case id, name, docked, colorIndex, icon }
+    /// Projects used to belong to a work or personal space, whose icon they showed.
+    private enum OldKeys: String, CodingKey { case space }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let oldIcon: String? = switch try decoder.container(keyedBy: OldKeys.self).value(.space, nil as String?) {
+            case "work": "briefcase"
+            case "personal": "person"
+            default: nil
+        }
         self.init(id: c.value(.id, UUID()), name: c.value(.name, String(localized: "Sin nombre")),
-                  space: c.value(.space, Space.personal), docked: c.value(.docked, false),
-                  colorIndex: c.value(.colorIndex, nil as Int?), icon: c.value(.icon, nil as String?))
+                  docked: c.value(.docked, false),
+                  colorIndex: c.value(.colorIndex, nil as Int?), icon: c.value(.icon, oldIcon))
     }
 }
 

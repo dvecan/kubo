@@ -125,24 +125,28 @@ final class KuboTests: XCTestCase {
         XCTAssertEqual(ui.weekStart, Cal.startOfWeek(ui.focusDay))
     }
 
+    /// Projects saved with a space keep the icon that space gave them; a chosen icon wins.
+    func testOldSpaceBecomesIcon() throws {
+        let json = #"[{"name":"A","space":"work"},{"name":"B","space":"personal"},{"name":"C","space":"work","icon":"star"},{"name":"D"}]"#
+        let projects = try JSONDecoder().decode([Project].self, from: Data(json.utf8))
+        XCTAssertEqual(projects.map(\.symbol), ["briefcase", "person", "star", "folder"])
+    }
+
     /// A project's panel keeps its own filters and day; going back restores the Kubo panel's.
     @MainActor
     func testPanelStateIsRestoredWhole() {
         let ui = UIState()
         let project = UUID()
-        ui.space = .work
         ui.projectFilter = [project]
         ui.selection = .undated
         ui.collapsed = [nil]
         let kubo = ui.saved
 
         ui.saved = UIState.Saved()
-        XCTAssertNil(ui.space)
         XCTAssertTrue(ui.projectFilter.isEmpty)
         XCTAssertEqual(ui.selection, .day(Cal.today))
 
         ui.saved = kubo
-        XCTAssertEqual(ui.space, .work)
         XCTAssertEqual(ui.projectFilter, [project])
         XCTAssertEqual(ui.selection, .undated)
         XCTAssertEqual(ui.collapsed, [nil])
@@ -177,12 +181,10 @@ final class KuboTests: XCTestCase {
         ui.selection = .undated
         ui.showHistory = true
         ui.search = "x"
-        ui.space = .work
         ui.backToStart()
         XCTAssertEqual(ui.selection, .day(Cal.today))
         XCTAssertFalse(ui.showHistory)
         XCTAssertNil(ui.search)
-        XCTAssertEqual(ui.space, .work)
     }
 
     /// At most 8 projects on the edge; one can still be taken off.
@@ -191,7 +193,7 @@ final class KuboTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let store = Store(demo: false, folder: dir)
-        let ids = (0..<9).map { store.addProject(name: "P\($0)", space: .work).id }
+        let ids = (0..<9).map { store.addProject(name: "P\($0)").id }
         ids.forEach(store.toggleDocked)
         XCTAssertEqual(store.projects.filter(\.docked).count, 8)
         XCTAssertFalse(store.canDock)
@@ -205,9 +207,9 @@ final class KuboTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let store = Store(demo: false, folder: dir)
-        let a = store.addProject(name: "A", space: .work)
-        _ = store.addProject(name: "B", space: .work)
-        let c = store.addProject(name: "C", space: .work)
+        let a = store.addProject(name: "A")
+        _ = store.addProject(name: "B")
+        let c = store.addProject(name: "C")
         store.toggleDocked(a.id)
         store.toggleDocked(c.id)
         let before = store.projects.map(\.name)
@@ -254,7 +256,7 @@ final class KuboTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let store = Store(demo: false, folder: dir)
-        let casa = store.addProject(name: "Casa", space: .personal)
+        let casa = store.addProject(name: "Casa")
         let now = Date()
         store.upsert(TodoTask(title: "Viejo", completedAt: now.addingTimeInterval(-3 * 86_400)))
         store.upsert(TodoTask(title: "Fontanero", projectIDs: [casa.id], completedAt: now))
@@ -293,8 +295,8 @@ final class KuboTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let store = Store(demo: false, folder: dir)
-        let p = store.addProject(name: "Casa", space: .personal)
-        XCTAssertEqual(store.project(p.id)?.symbol, "person")
+        let p = store.addProject(name: "Huerto")
+        XCTAssertEqual(store.project(p.id)?.symbol, "folder")
         var edited = p
         edited.colorIndex = 3; edited.icon = "house"; edited.name = "  Hogar "
         store.updateProject(edited)
@@ -306,14 +308,14 @@ final class KuboTests: XCTestCase {
         let old = try JSONDecoder().decode(Project.self, from: Data(#"{"name":"A","space":"work"}"#.utf8))
         XCTAssertNil(old.colorIndex)
         XCTAssertEqual(old.symbol, "briefcase")
-        XCTAssertTrue(Palette.projectColors.indices.contains(Project(name: "X", space: .work, colorIndex: 99).paletteIndex))
+        XCTAssertTrue(Palette.projectColors.indices.contains(Project(name: "X", colorIndex: 99).paletteIndex))
     }
 
     @MainActor func testDeletingAProjectKeepsItsTasks() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let store = Store(demo: false, folder: dir)
-        let a = store.addProject(name: "A", space: .work), b = store.addProject(name: "B", space: .work)
+        let a = store.addProject(name: "A"), b = store.addProject(name: "B")
         store.upsert(TodoTask(title: "T", projectIDs: [a.id, b.id]))
         XCTAssertEqual(store.taskCount(project: a.id), 1)
         store.deleteProject(a.id)

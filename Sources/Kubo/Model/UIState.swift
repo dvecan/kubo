@@ -18,7 +18,6 @@ enum DaySelection: Hashable {
 final class UIState: ObservableObject {
     @Published var weekStart = Cal.startOfWeek(Date())
     @Published var selection: DaySelection = .day(Cal.today)
-    @Published var space: Space? = nil
     @Published var projectFilter: Set<UUID> = []
     /// Whether the "Completadas" section at the end of the list is unfolded.
     @Published var showCompleted = false
@@ -46,7 +45,6 @@ final class UIState: ObservableObject {
     struct Saved {
         var weekStart = Cal.startOfWeek(Date())
         var selection: DaySelection = .day(Cal.today)
-        var space: Space?
         var projectFilter: Set<UUID> = []
         var showCompleted = false
         var draft: TodoTask?
@@ -61,12 +59,12 @@ final class UIState: ObservableObject {
 
     var saved: Saved {
         get {
-            Saved(weekStart: weekStart, selection: selection, space: space, projectFilter: projectFilter,
+            Saved(weekStart: weekStart, selection: selection, projectFilter: projectFilter,
                   showCompleted: showCompleted, draft: draft, draftIsNew: draftIsNew, detail: detail,
                   collapsed: collapsed, showHistory: showHistory, showProjects: showProjects, search: search, monthView: monthView)
         }
         set {
-            weekStart = newValue.weekStart; selection = newValue.selection; space = newValue.space
+            weekStart = newValue.weekStart; selection = newValue.selection
             projectFilter = newValue.projectFilter; showCompleted = newValue.showCompleted
             draft = newValue.draft; draftIsNew = newValue.draftIsNew; detail = newValue.detail
             collapsed = newValue.collapsed; showHistory = newValue.showHistory; showProjects = newValue.showProjects
@@ -137,13 +135,9 @@ final class UIState: ObservableObject {
 }
 
 extension Store {
-    /// Whether a task passes the space and project filters.
+    /// Whether a task passes the project filter.
     func passesFilters(_ task: TodoTask, ui: UIState) -> Bool {
-        if !ui.projectFilter.isEmpty, Set(task.projectIDs).isDisjoint(with: ui.projectFilter) { return false }
-        if let space = ui.space {
-            return task.projectIDs.contains { project($0)?.space == space }
-        }
-        return true
+        ui.projectFilter.isEmpty || !Set(task.projectIDs).isDisjoint(with: ui.projectFilter)
     }
 
     func tasks(for selection: DaySelection, done: Bool, ui: UIState) -> [TodoTask] {
@@ -179,7 +173,7 @@ extension Store {
 
     /// Completed tasks whose title, notes or project name contain `query`,
     /// by the day they were completed, newest first.
-    /// With `ui`, only the tasks its space and project filters let through.
+    /// With `ui`, only the tasks its project filter lets through.
     func completedByDay(matching query: String = "", ui: UIState? = nil) -> [(day: Date, tasks: [TodoTask])] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let done = tasks
