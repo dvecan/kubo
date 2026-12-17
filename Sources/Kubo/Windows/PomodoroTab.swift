@@ -230,6 +230,8 @@ struct PomodoroTabView: View {
                     face(fill: fill, phase: phase, open: endedAt != nil)
                     if let endedAt { bell(swinging: context.date.timeIntervalSince(endedAt), across: across) }
                 }
+                // While it rings, a click anywhere on the open tab ends it, not only on the row.
+                .onTapGesture { if endedAt != nil { pomodoro.stop() } }
             }
             .frame(width: vertical ? across : nil, height: vertical ? nil : across)
             .frame(width: geo.size.width, height: geo.size.height,
