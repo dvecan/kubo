@@ -4,6 +4,19 @@ Kubo is a to-do app for macOS that lives on an edge of the screen. It starts at 
 
 <img src="docs/demo.gif" width="100%" alt="Kubo in action: open the panel from its tab, browse the week, add a task, see its details, postpone and complete tasks, pin a project to the edge and run a pomodoro">
 
+## Install
+
+You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
+
+1. [Download Kubo.zip](https://github.com/dvecan/kubo/releases/latest/download/Kubo.zip). Your Mac unzips it in the Downloads folder.
+2. Drag **Kubo** into the **Applications** folder.
+3. Open Kubo. macOS warns that it can't check the app, because Kubo isn't from the App Store or a registered Apple developer. Click **Done**.
+4. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to the message about Kubo. Confirm with your password.
+
+You only do steps 3 and 4 once. From then on, Kubo opens at login as a small tab on the edge of the screen. You can turn this off in the ⋯ menu.
+
+To update, download the new `Kubo.zip` and replace the old app. Your tasks stay.
+
 ## What it does
 
 - **A tab on the edge.** Drag it to the left, right or bottom edge, at any height: as it gets close, the edge pulls it in and it blends with it. It remembers where you left it and shows how many tasks you have left today.
@@ -51,7 +64,9 @@ That folder is outside the app, so reinstalling or updating Kubo deletes nothing
 
 Delete everything…, in the ⋯ menu, removes tasks, projects, voice notes and backups. It asks twice.
 
-## Build
+## For developers
+
+### Build
 
 You need macOS 14 or later and Xcode 26 or later, whose `actool` compiles the app icon (`assets/AppIcon.icon`).
 
@@ -65,9 +80,7 @@ This creates `build/Kubo.app`. To install it in `~/Applications` and open it:
 scripts/build-app.sh --install
 ```
 
-The first time it opens from an applications folder, Kubo adds itself to the login items. You can turn this off in the ⋯ menu.
-
-The app is signed locally (ad hoc). To distribute it, it would need a Developer ID signature and notarization.
+The app is signed locally (ad hoc), not notarized: that's why macOS asks for Open Anyway on other Macs. To publish a release, zip it with `ditto -c -k --keepParent build/Kubo.app build/Kubo.zip` and attach `Kubo.zip` to a GitHub release.
 
 ### Development
 
@@ -81,7 +94,7 @@ CONFIG=debug scripts/build-app.sh && build/Kubo.app/Contents/MacOS/Kubo --demo -
 - `--open` opens the panel at launch.
 - `--snapshots <folder>` (debug only) saves a screenshot of each screen and quits.
 
-## Structure
+### Structure
 
 ```
 Sources/Kubo/
