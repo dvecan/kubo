@@ -11,6 +11,8 @@ final class TabModel: ObservableObject {
     @Published var tabRect: CGRect = .zero
     /// The screen edge as a "drop" the tab can merge with, inside the window. `nil` when far away.
     @Published var wallRect: CGRect?
+    /// Where the liquid is drawn, inside the window: the window itself at rest, a box around the tab while it moves.
+    @Published var gooRect: CGRect = .zero
     @Published var hovering = false
     @Published var badge = 0
     /// The pointer is over the plus.
@@ -272,8 +274,8 @@ final class TabController {
             size = targetSize
             velocity = .zero
             model.liquid = false
-            render()
             stopTimer()
+            render()
         }
     }
 
@@ -309,35 +311,48 @@ final class TabController {
             // The curves grow in over a few frames once it lands: in one frame they would pop.
             model.flare = touched ? min(Self.flare, model.flare + (Self.flare - model.flare) * 0.2 + 0.1) : Self.flare * (1 - min(1, gap / 6))
         }
-        var frame = rect.insetBy(dx: -Self.margin, dy: -Self.margin)
+        var local = rect.insetBy(dx: -Self.margin, dy: -Self.margin)
         if let wall {
             switch wall {
-            case .right: frame.size.width = max(frame.width, vf.maxX + Self.margin - frame.minX)
+            case .right: local.size.width = max(local.width, vf.maxX + Self.margin - local.minX)
             case .left:
-                let minX = min(frame.minX, vf.minX - Self.margin)
-                frame.size.width += frame.minX - minX
-                frame.origin.x = minX
+                let minX = min(local.minX, vf.minX - Self.margin)
+                local.size.width += local.minX - minX
+                local.origin.x = minX
             case .bottom:
-                let minY = min(frame.minY, vf.minY - Self.margin)
-                frame.size.height += frame.minY - minY
-                frame.origin.y = minY
+                let minY = min(local.minY, vf.minY - Self.margin)
+                local.size.height += local.minY - minY
+                local.origin.y = minY
             }
         }
-        frame = frame.integral
-        window.setFrame(frame, display: true)
+        local = local.integral
+        // While it moves the window covers the screen and stays put: a window moved and resized every frame
+        // showed the tab cut off or not at all, as the window server and SwiftUI draw out of step.
+        let frame = timer != nil ? screen.frame : local
+        model.gooRect = CGRect(x: local.minX - frame.minX, y: frame.maxY - local.maxY, width: local.width, height: local.height)
 
         model.tabRect = CGRect(x: rect.minX - frame.minX, y: frame.maxY - rect.maxY, width: rect.width, height: rect.height)
         // The edge is a thick block just beyond the screen: invisible alone, it merges with the tab when close.
         let depth: CGFloat = 80, gap: CGFloat = 2
         switch wall {
-        case .right?: model.wallRect = CGRect(x: vf.maxX + gap - frame.minX, y: 0, width: depth, height: frame.height)
-        case .left?: model.wallRect = CGRect(x: vf.minX - gap - depth - frame.minX, y: 0, width: depth, height: frame.height)
-        case .bottom?: model.wallRect = CGRect(x: 0, y: frame.maxY - (vf.minY - gap), width: frame.width, height: depth)
+        case .right?: model.wallRect = CGRect(x: vf.maxX + gap - frame.minX, y: model.gooRect.minY, width: depth, height: local.height)
+        case .left?: model.wallRect = CGRect(x: vf.minX - gap - depth - frame.minX, y: model.gooRect.minY, width: depth, height: local.height)
+        case .bottom?: model.wallRect = CGRect(x: model.gooRect.minX, y: frame.maxY - (vf.minY - gap), width: local.width, height: depth)
         case nil: model.wallRect = nil
         }
         // Without an edge (dragging far from all of them) the shape still tells the orientation.
         model.edge = wall ?? (rect.width > rect.height ? .bottom : (edge == .bottom ? .right : edge))
         (window.contentView as? TabDragView)?.tabRect = model.tabRect
+        if window.frame != frame {
+            // The model already holds the new place: SwiftUI lays it out now, not a frame later, and the window
+            // server gets the new size and the new drawing together, so the tab neither jumps nor blinks.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            window.setFrame(frame, display: false)
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.contentView?.display()
+            CATransaction.commit()
+        }
     }
 
     // MARK: Dragging
@@ -415,7 +430,10 @@ final class TabController {
     func setHover(_ on: Bool) {
         guard model.hovering != on, !dragging else { return }
         model.hovering = on
+        let (oldTarget, oldSize) = (target, targetSize)
         setRestingTarget()
+        // Nothing to move (hoverGrowth is 0): no timer, so the window keeps its size and is not hidden for a frame.
+        guard target != oldTarget || targetSize != oldSize else { return }
         stiffness = 700
         dampingRatio = 0.55
         startTimer()
@@ -586,7 +604,12 @@ struct EdgeTabView: View {
                 .frame(width: rect.width + 8, height: rect.height + 8)
                 .offset(x: rect.minX - 4, y: rect.minY - 4)
             if model.liquid || model.forceLiquid {
-                GooCanvas(tab: rect, wall: model.wallRect, edge: model.edge)
+                // Only around the tab: blurring the whole screen every frame would be costly.
+                let box = model.gooRect
+                GooCanvas(tab: rect.offsetBy(dx: -box.minX, dy: -box.minY),
+                          wall: model.wallRect?.offsetBy(dx: -box.minX, dy: -box.minY), edge: model.edge)
+                    .frame(width: box.width, height: box.height)
+                    .offset(x: box.minX, y: box.minY)
             } else if !model.landed {
                 RoundedRectangle(cornerRadius: TabController.cornerRadius, style: .continuous).fill(Palette.tabBg)
                     .frame(width: rect.width, height: rect.height)
