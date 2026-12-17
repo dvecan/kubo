@@ -2,7 +2,7 @@
 
 Kubo is a to-do app for macOS that lives on an edge of the screen. It starts at login as a small tab. Click it and it opens a panel with the week, Monday to Sunday, and the tasks of the day you pick.
 
-![Kubo in action: drag the tab to any edge, open the week, postpone a task, see its details, pin projects to the edge and start a pomodoro](docs/demo.gif)
+![Kubo in action: open the panel from its tab, browse the week, add a task, see its details, postpone and complete tasks, pin a project to the edge and run a pomodoro](docs/demo.gif)
 
 ## What it does
 
