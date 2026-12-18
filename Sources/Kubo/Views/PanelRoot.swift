@@ -276,6 +276,7 @@ struct PanelHeader: View {
     @State private var moreOpen = false
     @State private var shortcutsOpen = false
     @State private var claudeOpen = false
+    @State private var aboutOpen = false
     @AppStorage(PomodoroTab.shownKey) private var showPomodoro = true
 
     var body: some View {
@@ -385,6 +386,7 @@ struct PanelHeader: View {
                     }
                     Divider().overlay(Palette.separator).padding(.vertical, 4)
                     item(String(localized: "Borrar todo…")) { confirmDeleteEverything() }
+                    item(String(localized: "Acerca de Kubo")) { aboutOpen = true }
                     item(String(localized: "Salir de Kubo")) { NSApp.terminate(nil) }
                 }
                 .padding(6)
@@ -397,6 +399,9 @@ struct PanelHeader: View {
                 }
                 Color.clear.popover(isPresented: $claudeOpen, arrowEdge: .bottom) {
                     ClaudeGuide().presentationBackground(Palette.panel)
+                }
+                Color.clear.popover(isPresented: $aboutOpen, arrowEdge: .bottom) {
+                    AboutKubo().presentationBackground(Palette.panel)
                 }
             }
     }
@@ -577,6 +582,34 @@ private struct ShortcutsList: View {
         }
         .padding(20)
         .frame(width: 400)
+    }
+}
+
+/// The app's icon, name, version and a link to its code, from the "…" menu.
+private struct AboutKubo: View {
+    private let info = Bundle.main.infoDictionary ?? [:]
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 88, height: 88)
+                .accessibilityHidden(true)
+                .padding(.bottom, 10)
+            Text(verbatim: "Kubo")
+                .font(.system(size: 30 * Font.textScale, weight: .semibold, design: .serif))
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("Versión \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
+                .font(.wBody)
+                .foregroundStyle(Palette.textSecondary)
+            Button("Ver en GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/dvecan/kubo")!) }
+                .buttonStyle(CapsuleButtonStyle(prominent: false, wide: true))
+                .padding(.top, 18)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 28)
+        .frame(width: 300)
     }
 }
 
