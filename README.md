@@ -75,9 +75,9 @@ Kubo comes with a small MCP server, `kubo-mcp`, so you can ask Claude to find, a
 - `list_tasks`: reads your pending tasks, the ones without a date and your projects, or only those of some days or of a project.
 - `search_tasks`: finds tasks by title, notes or project, completed ones too.
 - `list_done`: the tasks completed between two days, by default the last 7.
-- `add_task`: adds a task, with notes, day, time, priority, projects, links, a reminder and a repeat if you want.
+- `add_task`: adds a task, with notes, day, time, priority, projects, links, a repeat and a reminder, some minutes before or at any moment, if you want.
 - `schedule_task`: moves a task to a day, or back to no date.
-- `update_task`: changes a task's title, priority, notes, projects, reminder or repeat, and adds, names or removes links.
+- `update_task`: changes a task's title, priority, notes, projects, reminder or repeat, adds, names or removes links, and takes off attached files.
 - `complete_task` and `reopen_task`: mark a task as done, or as pending again.
 - `delete_task`: deletes a task. You can bring it back with Undo in Kubo, until you delete another one.
 - `add_project`, `update_project` and `delete_project`: create a project, rename it, pin it to the screen edge, or delete it (its tasks stay).

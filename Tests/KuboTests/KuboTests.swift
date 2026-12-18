@@ -568,4 +568,27 @@ final class PomodoroTests: XCTestCase {
         try send(#"[{"action":"undoChange"}]"#)  // undoes adding A, which the user has since changed: kept
         XCTAssertEqual(store.task(a)?.title, "A mía")
     }
+
+    func testInboxFixedReminderAndRemoveFiles() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(demo: false, folder: dir)
+        try FileManager.default.createDirectory(at: store.inboxDirectory, withIntermediateDirectories: true)
+        func send(_ json: String) throws {
+            try Data(json.utf8).write(to: store.inboxDirectory.appendingPathComponent("\(UUID()).json"))
+            store.importInbox()
+        }
+        let a = UUID()
+        let doc = dir.appendingPathComponent("Doc.txt")
+        try Data("hola".utf8).write(to: doc)
+        try send(#"[{"action":"add","id":"\#(a)","title":"A","reminderAt":"2027-01-04 09:30"},{"action":"attach","id":"\#(a)","path":"\#(doc.path)"}]"#)
+        let expected = Cal.cal.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 9, minute: 30))!
+        XCTAssertEqual(store.task(a)?.reminder, .at(expected))
+        let file = try XCTUnwrap(store.task(a)?.files.first)
+        try send(#"[{"action":"update","id":"\#(a)","removeFiles":["doc.TXT"]}]"#)
+        XCTAssertEqual(store.task(a)?.files, [])
+        // Kept on disk, so undoing the change brings the file back whole.
+        try send(#"[{"action":"undoChange"}]"#)
+        XCTAssertEqual(store.task(a)?.files, [file])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(file).path))
+    }
 }

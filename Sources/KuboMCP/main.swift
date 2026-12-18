@@ -34,6 +34,7 @@ let linksField: [String: Any] = [
 ]
 let focusMinutes = [1, 5, 10, 15, 25, 45, 50, 60, 90]
 let reminderField: [String: Any] = ["type": "integer", "minimum": 0, "description": "A reminder this many minutes before the task's time. Needs a day and a time."]
+let reminderAtField: [String: Any] = ["type": "string", "description": "A reminder at a fixed moment, yyyy-MM-dd HH:mm, any day. Instead of reminder_minutes_before."]
 
 let tools: [[String: Any]] = [
     [
@@ -88,6 +89,7 @@ let tools: [[String: Any]] = [
                 "priority": priorityField,
                 "projects": projectsField,
                 "reminder_minutes_before": reminderField,
+                "reminder_at": reminderAtField,
                 "repeat": repeatField,
                 "links": linksField,
             ],
@@ -121,7 +123,9 @@ let tools: [[String: Any]] = [
                 "links": linksField,
                 "remove_links": ["type": "array", "items": ["type": "string"], "description": "Addresses of links to take off"],
                 "reminder_minutes_before": reminderField,
+                "reminder_at": reminderAtField,
                 "remove_reminder": ["type": "boolean"],
+                "remove_files": ["type": "array", "items": ["type": "string"], "description": "Names of attached files to take off"],
                 "projects": ["type": "array", "items": ["type": "string"], "description": "Replaces the task's projects; a missing one is created. [] takes them all off."],
                 "repeat": repeatField,
             ],
@@ -326,6 +330,10 @@ func describe(_ t: [String: Any], _ names: [String: String]) -> String {
     if let p = t["priority"] as? Int, (1...3).contains(p) { line += " [priority: \(["", "low", "medium", "high"][p])]" }
     if let before = (t["reminder"] as? [String: Any])?["before"] as? [String: Any], let m = before["minutes"] as? Int {
         line += " [reminder: \(m) min before]"
+    } else if let at = ((t["reminder"] as? [String: Any])?["at"] as? [String: Any])?["_0"] as? String, let when = iso.date(from: at) {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        line += " [reminder at \(f.string(from: when))]"
     } else if t["reminder"] != nil {
         line += " [reminder]"
     }
@@ -652,6 +660,16 @@ func fields(_ args: [String: Any]) throws -> [String: Any] {
         }
     }
     if let gone = args["remove_links"], !(gone is [String]) { throw ToolError(message: "remove_links must be a list of addresses.") }
+    if let gone = args["remove_files"], !(gone is [String]) { throw ToolError(message: "remove_files must be a list of file names.") }
+    if let at = args["reminder_at"] {
+        let parts = (at as? String)?.split(separator: " ") ?? []
+        guard parts.count == 2, dayFormat.date(from: String(parts[0])) != nil,
+              let hm = Optional(parts[1].split(separator: ":").compactMap { Int($0) }), hm.count == 2,
+              (0..<24).contains(hm[0]), (0..<60).contains(hm[1]) else {
+            throw ToolError(message: "reminder_at must be yyyy-MM-dd HH:mm.")
+        }
+        if args["reminder_minutes_before"] != nil { throw ToolError(message: "Use reminder_at or reminder_minutes_before, not both.") }
+    }
     if let r = args["repeat"], !(r is String && ["none", "daily", "weekdays", "weekly", "monthly", "yearly"].contains(r as! String)) {
         throw ToolError(message: "repeat must be none, daily, weekdays, weekly, monthly or yearly.")
     }
@@ -661,7 +679,8 @@ func fields(_ args: [String: Any]) throws -> [String: Any] {
     }
     let names = ["title": "title", "notes": "notes", "day": "day", "time": "time", "priority": "priority",
                  "projects": "projects", "append_notes": "appendNotes", "links": "links", "remove_links": "removeLinks",
-                 "reminder_minutes_before": "reminderMinutesBefore", "remove_reminder": "removeReminder", "repeat": "repeats"]
+                 "reminder_minutes_before": "reminderMinutesBefore", "remove_reminder": "removeReminder", "repeat": "repeats",
+                 "reminder_at": "reminderAt", "remove_files": "removeFiles"]
     var request: [String: Any] = [:]
     for (key, field) in names { request[field] = args[key] }
     return request
@@ -689,6 +708,13 @@ func prepare(_ name: String, _ args: [String: Any]) throws -> (request: [String:
         let id = try taskID(args)
         let request = try fields(args).filter { $0.key != "day" && $0.key != "time" }
         guard !request.isEmpty else { throw ToolError(message: "Nothing to change.") }
+        if let gone = args["remove_files"] as? [String], !gone.isEmpty {
+            let names = (try loadData()?.tasks.first { $0["id"] as? String == id }?["files"] as? [[String: Any]] ?? [])
+                .compactMap { $0["name"] as? String }
+            if let missing = gone.first(where: { g in !names.contains { $0.localizedCaseInsensitiveCompare(g) == .orderedSame } }) {
+                throw ToolError(message: "The task has no file called \(missing). Its files: \(names.isEmpty ? "none" : names.joined(separator: ", ")).")
+            }
+        }
         return (request.merging(["action": "update", "id": id]) { $1 }, "Updated \(id).")
     case "duplicate_task":
         let id = try taskID(args)

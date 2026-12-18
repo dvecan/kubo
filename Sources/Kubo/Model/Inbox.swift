@@ -26,8 +26,12 @@ struct InboxRequest: Decodable {
     var removeLinks: [String]?
     /// A reminder this many minutes before the task's day and time.
     var reminderMinutesBefore: Int?
+    /// A reminder at a fixed moment, "yyyy-MM-dd HH:mm" on this Mac's clock.
+    var reminderAt: String?
     /// With `update`: takes the reminder off.
     var removeReminder: Bool?
+    /// With `update`: names of attached files to take off.
+    var removeFiles: [String]?
     /// A `Repeat` raw value, or "none" to stop repeating.
     var repeats: String?
     /// With `addProject` and `updateProject`: the project's name.
@@ -141,7 +145,7 @@ extension Store {
         return projects.first { $0.name.localizedCaseInsensitiveCompare(clean) == .orderedSame }
     }
 
-    /// Priority, projects, reminder, repeat and links, shared by `add` and `update`.
+    /// Priority, projects, reminder, repeat, links and files to take off, shared by `add` and `update`.
     private func change(_ task: inout TodoTask, with r: InboxRequest) {
         if let names = r.projects {
             task.projectIDs = names
@@ -165,6 +169,11 @@ extension Store {
             task.priority = priority
         }
         if let minutes = r.reminderMinutesBefore, minutes >= 0 { task.reminder = .before(minutes: minutes) }
+        if let moment = r.reminderAt.flatMap(Self.inboxMoment) { task.reminder = .at(moment) }
+        // The file stays on disk until a later launch finds nothing pointing to it, so undoing the change brings it back.
+        if let gone = r.removeFiles {
+            task.files.removeAll { file in gone.contains { $0.localizedCaseInsensitiveCompare(file.name) == .orderedSame } }
+        }
     }
 
     static func inboxDay(_ text: String) -> Date? {
@@ -173,6 +182,13 @@ extension Store {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         return f.date(from: text).map(Cal.cal.startOfDay)
+    }
+
+    /// "yyyy-MM-dd HH:mm" as a moment on this Mac's clock.
+    static func inboxMoment(_ text: String) -> Date? {
+        let parts = text.split(separator: " ")
+        guard parts.count == 2, let day = inboxDay(String(parts[0])), let minutes = inboxMinutes(String(parts[1])) else { return nil }
+        return Cal.cal.date(byAdding: .minute, value: minutes, to: day)
     }
 
     static func inboxMinutes(_ text: String) -> Int? {
