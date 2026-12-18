@@ -201,3 +201,42 @@
 "Ir a hoy" = "Anar a avui";
 "Deshacer el borrado de una tarea" = "Desfer l'esborrat d'una tasca";
 "Cerrar el formulario, la búsqueda, la página o el panel" = "Tancar el formulari, la cerca, la pàgina o el panell";
+
+/* Repeating tasks */
+"Cada día" = "Cada dia";
+"De lunes a viernes" = "De dilluns a divendres";
+"Cada semana" = "Cada setmana";
+"Cada mes" = "Cada mes";
+"Cada año" = "Cada any";
+"Repetir" = "Repetir";
+"Nunca" = "Mai";
+"Se repite" = "Es repeteix";
+
+/* Link names */
+"Nombre (opcional)" = "Nom (opcional)";
+"Nombre del enlace" = "Nom de l'enllaç";
+
+/* Leaving the form with changes */
+"¿Descartar los cambios?" = "Vols descartar els canvis?";
+"Si sales ahora, se perderá lo que has cambiado en esta tarea." = "Si surts ara, es perdrà el que has canviat en aquesta tasca.";
+"Descartar" = "Descartar";
+"Podrás deshacerlo durante unos segundos." = "Ho podràs desfer durant uns segons.";
+"Eliminar…" = "Eliminar…";
+"Usar con Claude" = "Fer servir amb Claude";
+"Añadir, editar, programar, completar y borrar tareas, también varias a la vez" = "Afegir, editar, programar, completar i esborrar tasques, també diverses alhora";
+"Buscar tareas y ver las que has completado" = "Cercar tasques i veure les que has completat";
+"Mover lo atrasado a otro día y duplicar tareas" = "Moure el que va endarrerit a un altre dia i duplicar tasques";
+"Leer tus notas de voz y los archivos adjuntos" = "Llegir les teves notes de veu i els fitxers adjunts";
+"Gestionar proyectos y ordenar las tareas de un día" = "Gestionar projectes i ordenar les tasques d’un dia";
+"Empezar un pomodoro" = "Començar un pomodoro";
+"Ver estadísticas y exportar días en Markdown" = "Veure estadístiques i exportar dies en Markdown";
+"Borrar las tareas completadas hace tiempo" = "Esborrar les tasques completades fa temps";
+"Deshacer sus últimos cambios mientras Kubo esté abierta" = "Desfer els seus últims canvis mentre Kubo estigui obert";
+"Planificar el día o la semana con tu calendario" = "Planificar el dia o la setmana amb el teu calendari";
+"Preparar el resumen para la daily" = "Preparar el resum per a la daily";
+"Hacer la revisión de la semana" = "Fer la revisió de la setmana";
+"Limpiar la lista: programar, unir o borrar lo que se acumula" = "Netejar la llista: programar, unir o esborrar el que s’acumula";
+"Puedes pedirle que" = "Li pots demanar que";
+"Y te guía para" = "I et guia per";
+"Instalar en Claude" = "Instal·la a Claude";
+"Enseñarte un día o una tarea en Kubo" = "Ensenyar-te un dia o una tasca a Kubo";

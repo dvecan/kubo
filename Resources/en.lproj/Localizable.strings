@@ -201,3 +201,42 @@
 "Ir a hoy" = "Go to today";
 "Deshacer el borrado de una tarea" = "Undo a task's deletion";
 "Cerrar el formulario, la búsqueda, la página o el panel" = "Close the form, the search, the page or the panel";
+
+/* Repeating tasks */
+"Cada día" = "Every day";
+"De lunes a viernes" = "Monday to Friday";
+"Cada semana" = "Every week";
+"Cada mes" = "Every month";
+"Cada año" = "Every year";
+"Repetir" = "Repeat";
+"Nunca" = "Never";
+"Se repite" = "Repeats";
+
+/* Link names */
+"Nombre (opcional)" = "Name (optional)";
+"Nombre del enlace" = "Link name";
+
+/* Leaving the form with changes */
+"¿Descartar los cambios?" = "Discard your changes?";
+"Si sales ahora, se perderá lo que has cambiado en esta tarea." = "If you leave now, what you changed in this task will be lost.";
+"Descartar" = "Discard";
+"Podrás deshacerlo durante unos segundos." = "You can undo it for a few seconds.";
+"Eliminar…" = "Delete…";
+"Usar con Claude" = "Use with Claude";
+"Añadir, editar, programar, completar y borrar tareas, también varias a la vez" = "Add, edit, schedule, complete and delete tasks, several at once too";
+"Buscar tareas y ver las que has completado" = "Find tasks and see the ones you completed";
+"Mover lo atrasado a otro día y duplicar tareas" = "Move what is overdue to another day and duplicate tasks";
+"Leer tus notas de voz y los archivos adjuntos" = "Read your voice notes and attached files";
+"Gestionar proyectos y ordenar las tareas de un día" = "Manage projects and order the tasks of a day";
+"Empezar un pomodoro" = "Start a pomodoro";
+"Ver estadísticas y exportar días en Markdown" = "See stats and export days as Markdown";
+"Borrar las tareas completadas hace tiempo" = "Delete tasks completed long ago";
+"Deshacer sus últimos cambios mientras Kubo esté abierta" = "Undo its last changes while Kubo is open";
+"Planificar el día o la semana con tu calendario" = "Plan the day or the week around your calendar";
+"Preparar el resumen para la daily" = "Write your daily stand-up";
+"Hacer la revisión de la semana" = "Review your week";
+"Limpiar la lista: programar, unir o borrar lo que se acumula" = "Clean up the list: schedule, merge or delete what piles up";
+"Puedes pedirle que" = "You can ask it to";
+"Y te guía para" = "And it guides you to";
+"Instalar en Claude" = "Install in Claude";
+"Enseñarte un día o una tarea en Kubo" = "Show you a day or a task in Kubo";

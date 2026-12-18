@@ -106,7 +106,7 @@ struct PanelRoot: View {
 
             // Esc closes the form, then the details, then the completed list or the projects, then the panel.
             Button("") {
-                if ui.confirmation != nil { ui.confirmation = nil } else if ui.draft != nil { ui.draft = nil } else if ui.detail != nil { ui.detail = nil }
+                if ui.confirmation != nil { ui.confirmation = nil } else if ui.draft != nil { if let leave = ui.leaveDraft { leave() } else { ui.draft = nil } } else if ui.detail != nil { ui.detail = nil }
                 else if ui.showHistory { ui.showHistory = false } else if ui.showProjects { ui.showProjects = false }
                 else if ui.selection == .undated && ui.search == nil { withAnimation(Motion.spring) { ui.goToday() } }
                 else if ui.search != nil { withAnimation(Motion.snappy) { ui.search = nil } } else { close() }
@@ -275,6 +275,7 @@ struct PanelHeader: View {
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var moreOpen = false
     @State private var shortcutsOpen = false
+    @State private var claudeOpen = false
     @AppStorage(PomodoroTab.shownKey) private var showPomodoro = true
 
     var body: some View {
@@ -362,6 +363,7 @@ struct PanelHeader: View {
                     item(String(localized: "Tareas completadas")) { withAnimation(Motion.spring) { ui.showHistory = true } }
                     item(String(localized: "Gestionar proyectos")) { withAnimation(Motion.spring) { ui.showProjects = true } }
                     item(String(localized: "Atajos de teclado")) { shortcutsOpen = true }
+                    item(String(localized: "Usar con Claude")) { claudeOpen = true }
                     Divider().overlay(Palette.separator).padding(.vertical, 4)
                     setting("Abrir al iniciar sesión") {
                         Toggle("Abrir al iniciar sesión", isOn: Binding(
@@ -392,6 +394,9 @@ struct PanelHeader: View {
             .background {
                 Color.clear.popover(isPresented: $shortcutsOpen, arrowEdge: .bottom) {
                     ShortcutsList().presentationBackground(Palette.panel)
+                }
+                Color.clear.popover(isPresented: $claudeOpen, arrowEdge: .bottom) {
+                    ClaudeGuide().presentationBackground(Palette.panel)
                 }
             }
     }
@@ -572,6 +577,71 @@ private struct ShortcutsList: View {
         }
         .padding(20)
         .frame(width: 400)
+    }
+}
+
+/// What Claude can do with Kubo through kubo-mcp, and how to connect it, from the "…" menu.
+private struct ClaudeGuide: View {
+
+    private let abilities: [LocalizedStringKey] = [
+        "Añadir, editar, programar, completar y borrar tareas, también varias a la vez",
+        "Buscar tareas y ver las que has completado",
+        "Mover lo atrasado a otro día y duplicar tareas",
+        "Leer tus notas de voz y los archivos adjuntos",
+        "Gestionar proyectos y ordenar las tareas de un día",
+        "Empezar un pomodoro",
+        "Enseñarte un día o una tarea en Kubo",
+        "Ver estadísticas y exportar días en Markdown",
+        "Borrar las tareas completadas hace tiempo",
+        "Deshacer sus últimos cambios mientras Kubo esté abierta",
+    ]
+    private let guided: [LocalizedStringKey] = [
+        "Planificar el día o la semana con tu calendario",
+        "Preparar el resumen para la daily",
+        "Hacer la revisión de la semana",
+        "Limpiar la lista: programar, unir o borrar lo que se acumula",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Usar con Claude")
+                .font(.wHeadline)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            section("Puedes pedirle que", abilities)
+            section("Y te guía para", guided)
+            Button("Instalar en Claude") { install() }
+                .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true))
+        }
+        .padding(20)
+        .frame(width: 400)
+    }
+
+    /// Opens the Kubo.mcpb that ships inside the app: Claude asks to install it. Without the Claude app, its download page.
+    private func install() {
+        guard let mcpb = Bundle.main.url(forResource: "Kubo", withExtension: "mcpb"),
+              NSWorkspace.shared.urlForApplication(toOpen: mcpb) != nil else {
+            NSWorkspace.shared.open(URL(string: "https://claude.ai/download")!)
+            return
+        }
+        NSWorkspace.shared.open(mcpb)
+    }
+
+    private func section(_ title: LocalizedStringKey, _ lines: [LocalizedStringKey]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 13 * Font.textScale, weight: .semibold))
+                .foregroundStyle(Palette.textPrimary)
+            ForEach(lines.indices, id: \.self) { i in
+                Text(lines[i])
+                    .font(.system(size: 13 * Font.textScale))
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 12)
+                    .overlay(alignment: .topLeading) { Text("·").foregroundStyle(Palette.textSecondary) }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

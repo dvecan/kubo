@@ -92,7 +92,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The demo must not touch the real reminders or the login item.
         if !CommandLine.arguments.contains("--demo") {
             Reminders.shared.setUp(store: store)
-            store.onTaskChange = { id, task in Reminders.shared.sync(id: id, task: task) }
+            store.onTaskChange = { id, task in
+                Reminders.shared.sync(id: id, task: task)
+                Transcriber.shared.taskChanged(id, task)
+            }
+            Transcriber.shared.setUp(store: store)
+            store.onFocus = { [weak self] minutes in self?.startFocus(minutes: minutes) }
+            store.onShow = { [weak self] day, id in self?.show(day: day, task: id) }
             LoginItem.enableOnFirstLaunch()
             inbox = store.watchInbox()
         }
@@ -217,6 +223,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showPanel()
     }
 
+    /// From Claude: the Kubo panel on a day, or on a task's details and its day. A task being written is kept.
+    func show(day: Date?, task id: UUID?) {
+        useState(of: nil)
+        if ui.draft == nil {
+            ui.backToStart()
+            ui.projectFilter = []  // a filter could hide what Claude wants to show
+            let task = id.flatMap(store.task)
+            if let day = task?.day ?? day { ui.go(to: day) }
+            ui.detail = task?.id
+        }
+        showPanel()
+    }
+
     /// Puts in `ui` the state of the Kubo panel (`nil`) or of a project's panel, keeping the one it held.
     private func useState(of owner: UUID?) {
         guard owner != stateOwner else { return }
@@ -287,6 +306,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         currentDay = Cal.today
         if ui.draft == nil { ui.goToday() }
         refreshBadge()
+    }
+
+    /// A focus asked for by Claude: the pomodoro tab shows if it was hidden, and starts at once.
+    private func startFocus(minutes: Int) {
+        guard Pomodoro.choices.contains(minutes * 60) else { return }
+        // Showing the tab stops any running focus (see pomodoroShown above), so it goes first.
+        if !PomodoroTab.shown { UserDefaults.standard.set(true, forKey: PomodoroTab.shownKey) }
+        let pomodoro = pomodoroTab.pomodoro
+        pomodoro.stop()
+        pomodoro.seconds = minutes * 60
+        pomodoro.start()
     }
 
     private func checkDayChange() {

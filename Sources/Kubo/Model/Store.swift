@@ -8,6 +8,9 @@ final class Store: ObservableObject {
     /// The last task deleted and where it was, while it can still be brought back.
     /// Its voice note stays on disk until then.
     @Published private(set) var deleted: (task: TodoTask, index: Int)?
+    private(set) var claudeChanges: [ClaudeChange] = []
+    /// Tasks deleted by Claude whose voice note and files stay on disk while Kubo is open.
+    private var filesKept: Set<UUID> = []
 
     let directory: URL
     var audioDirectory: URL { directory.appendingPathComponent("Audio", isDirectory: true) }
@@ -16,6 +19,10 @@ final class Store: ObservableObject {
 
     /// Called after a task is saved, completed or deleted (with `nil` when deleted).
     var onTaskChange: ((UUID, TodoTask?) -> Void)?
+    /// Called when Claude asks for a focus of this many minutes.
+    var onFocus: ((Int) -> Void)?
+    /// Called when Claude asks to show a day, or a task (its id), in the panel.
+    var onShow: ((Date?, UUID?) -> Void)?
 
     private struct Snapshot: Codable {
         var version = 1
@@ -171,7 +178,7 @@ final class Store: ObservableObject {
     func upsert(_ task: TodoTask) {
         var task = task
         task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if task.day == nil { task.timeMinutes = nil }
+        if task.day == nil { task.timeMinutes = nil; task.repeats = nil }
         if let i = tasks.firstIndex(where: { $0.id == task.id }) {
             tasks[i] = task
         } else {
@@ -183,9 +190,25 @@ final class Store: ObservableObject {
 
     func setDone(_ id: UUID, _ done: Bool) {
         guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let repeating = done && !tasks[i].isDone ? tasks[i] : nil
         tasks[i].completedAt = done ? Date() : nil
         save()
         onTaskChange?(id, tasks[i])
+        if let task = repeating { addNext(after: task) }
+    }
+
+    /// A repeating task just completed comes back on its next day. Voice note and files stay with the
+    /// completed one: two tasks pointing at the same file would lose it when either is deleted.
+    private func addNext(after task: TodoTask) {
+        guard let rule = task.repeats, let day = task.day else { return }
+        var next = task
+        next.id = UUID()
+        next.completedAt = nil
+        next.createdAt = Date()
+        next.audio = nil
+        next.files = []
+        tasks.append(next)
+        move(next.id, to: rule.next(after: day))
     }
 
     /// Moves the task to `day` (`nil`: no date). A reminder at a fixed moment moves the same number of days.
@@ -222,8 +245,10 @@ final class Store: ObservableObject {
             }
     }
 
-    func delete(_ id: UUID) {
+    /// `keepFiles`: its voice note and files stay on disk until Kubo restarts, so undoing a change from Claude brings them back.
+    func delete(_ id: UUID, keepFiles: Bool = false) {
         guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
+        if keepFiles { filesKept.insert(id) }
         forgetDeleted()
         deleted = (tasks.remove(at: i), i)
         save()
@@ -243,9 +268,63 @@ final class Store: ObservableObject {
     /// With `id`, only if that is still the last one deleted.
     func forgetDeleted(_ id: UUID? = nil) {
         guard let task = deleted?.task, id == nil || id == task.id else { return }
-        if let audio = task.audio { deleteAudio(audio) }
-        task.files.forEach(deleteFile)
+        if !filesKept.contains(task.id) {
+            if let audio = task.audio { deleteAudio(audio) }
+            task.files.forEach(deleteFile)
+        }
         deleted = nil
+    }
+
+    // MARK: Undoing Claude's changes
+
+    /// A task as it was before a change from Claude, and where; `task` is `nil` when the change added it.
+    /// A task as it was before a change from Claude, and where, and as the change left it.
+    /// `task` is `nil` when the change added it, `after` when it deleted it.
+    struct Before { var task: TodoTask?; var index: Int; var after: TodoTask? }
+    /// What one change from Claude (one inbox file) replaced.
+    struct ClaudeChange { var tasks: [UUID: Before]; var projects: [Project]? }
+
+    /// Runs `apply` and remembers what it changed, so `undoClaudeChange` can put it back. Kept in memory
+    /// only, the last 20: after Kubo quits, Claude's changes can't be undone.
+    func recordingChange(_ apply: () -> Void) {
+        let oldTasks = tasks, oldProjects = projects
+        apply()
+        // uniquingKeysWith: a hand-edited data file could hold the same id twice.
+        let old = Dictionary(oldTasks.enumerated().map { ($1.id, ($1, $0)) }) { a, _ in a }
+        let new = Dictionary(tasks.enumerated().map { ($1.id, ($1, $0)) }) { a, _ in a }
+        var touched: [UUID: Before] = [:]
+        for id in Set(old.keys).union(new.keys) where old[id]?.0 != new[id]?.0 || old[id]?.1 != new[id]?.1 {
+            touched[id] = Before(task: old[id]?.0, index: old[id]?.1 ?? 0, after: new[id]?.0)
+        }
+        let projectsChanged = oldProjects != projects
+        guard !touched.isEmpty || projectsChanged else { return }
+        claudeChanges.append(ClaudeChange(tasks: touched, projects: projectsChanged ? oldProjects : nil))
+        if claudeChanges.count > 20 { claudeChanges.removeFirst() }
+    }
+
+    /// Puts back the tasks and projects that Claude's last change replaced, in their places.
+    /// A task changed since (in the panel, say) is left as it is, so undo never loses the user's work.
+    func undoClaudeChange() {
+        guard let change = claudeChanges.popLast() else { return }
+        if let old = change.projects { projects = old }
+        let undone = change.tasks.filter { task($0.key) == $0.value.after }
+        for (id, before) in undone {
+            let i = tasks.firstIndex { $0.id == id }
+            switch (before.task, i) {
+            case (let old?, let i?): tasks[i] = old
+            case (let old?, nil):
+                tasks.insert(old, at: min(before.index, tasks.count))
+                if deleted?.task.id == id { deleted = nil }  // back in the list: its files must stay
+            case (nil, let i?):
+                // Its files stay on disk: it may be a task brought back from an earlier delete. Unused files go at the next launch.
+                tasks.remove(at: i)
+            case (nil, nil): break
+            }
+        }
+        // Each changed task goes back to its old place among the places they hold now.
+        reorderTasks(undone.filter { $0.value.task != nil }.sorted { $0.value.index < $1.value.index }.map(\.key))
+        save()
+        for id in undone.keys { onTaskChange?(id, task(id)) }
     }
 
     func deleteAudio(_ audio: AudioNote) {
@@ -393,7 +472,7 @@ final class Store: ObservableObject {
             // Today: busy, with every kind of detail
             TodoTask(title: "Revisar propuesta de diseño", priority: .high, day: day(0), timeMinutes: 10 * 60,
                      notes: "Validar el flujo de onboarding antes de la demo del viernes",
-                     links: [URL(string: "https://github.com/dvecan")!], files: files,
+                     links: [WebLink(URL(string: "https://github.com/dvecan")!, name: "Kubo en GitHub")], files: files,
                      projectIDs: [kubo.id, research.id, acme.id, ds.id], reminder: .before(minutes: 15)),
             TodoTask(title: "Feedback al design system", priority: .low, day: day(0), timeMinutes: 12 * 60 + 30,
                      projectIDs: [ds.id]),
@@ -411,7 +490,7 @@ final class Store: ObservableObject {
             // Rest of the week
             TodoTask(title: "Enviar factura a Cliente Acme", priority: .high, day: day(1), projectIDs: [acme.id]),
             TodoTask(title: "Reservar hotel en Kioto", priority: .low, day: day(1),
-                     links: [URL(string: "https://example.com/hoteles")!], projectIDs: [viajes.id]),
+                     links: [WebLink(URL(string: "https://example.com/hoteles")!)], projectIDs: [viajes.id]),
             TodoTask(title: "Entrevista con usuaria 4", priority: .medium, day: day(2), timeMinutes: 11 * 60,
                      notes: "Llevar el prototipo en el portátil", projectIDs: [research.id]),
             TodoTask(title: "Cena con amigos", day: day(3), timeMinutes: 21 * 60, projectIDs: [casa.id]),

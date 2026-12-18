@@ -36,6 +36,8 @@ final class UIState: ObservableObject {
     @Published var search: String?
     /// Shown over the whole panel, which dims behind it.
     @Published var confirmation: Confirmation?
+    /// Set by the open task form: leaves it, asking first if there are changes.
+    var leaveDraft: (() -> Void)?
     /// +1 when moving to a later week, -1 to an earlier one (for the slide direction).
     @Published var weekDirection = 1
     /// The date module shows the whole month instead of one week.
@@ -72,6 +74,14 @@ final class UIState: ObservableObject {
             showProjectPicker = false
             confirmation = nil
         }
+    }
+
+    /// Asks before deleting `task`; `delete` runs only if the user confirms.
+    func confirmDelete(_ task: TodoTask, _ delete: @escaping () -> Void) {
+        confirmation = Confirmation(
+            title: String(localized: "¿Eliminar «\(task.title)»?"),
+            message: String(localized: "Podrás deshacerlo durante unos segundos."),
+            action: String(localized: "Eliminar"), run: delete)
     }
 
     func goToday() { go(to: Cal.today) }

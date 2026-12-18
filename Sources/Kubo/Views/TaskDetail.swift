@@ -15,9 +15,11 @@ struct TaskDetailView: View {
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 IconButton(symbol: "trash", label: "Eliminar tarea") {
-                    withAnimation(Motion.spring) {
-                        store.delete(task.id)
-                        ui.detail = nil
+                    ui.confirmDelete(task) {
+                        withAnimation(Motion.spring) {
+                            store.delete(task.id)
+                            ui.detail = nil
+                        }
                     }
                 }
             }
@@ -59,12 +61,12 @@ struct TaskDetailView: View {
 
                     if !task.links.isEmpty {
                         FormSection {
-                            ForEach(Array(task.links.enumerated()), id: \.offset) { i, url in
+                            ForEach(Array(task.links.enumerated()), id: \.offset) { i, link in
                                 if i > 0 { RowDivider() }
-                                Link(destination: url) {
+                                Link(destination: link.url) {
                                     HStack(spacing: 10) {
                                         Image(systemName: "link").font(.system(size: 14)).foregroundStyle(Palette.textSecondary).frame(width: 18)
-                                        Text(url.absoluteString).font(.wBody).foregroundStyle(Palette.accentText)
+                                        Text(link.title).font(.wBody).foregroundStyle(Palette.accentText)
                                             .lineLimit(1).truncationMode(.middle)
                                         Spacer(minLength: 8)
                                         Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold))
@@ -75,7 +77,7 @@ struct TaskDetailView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .help(url.absoluteString)
+                                .help(link.url.absoluteString)
                             }
                         }
                     }
@@ -115,6 +117,10 @@ struct TaskDetailView: View {
                         if !task.isDone, let date = task.reminderDate {
                             RowDivider()
                             FormRow(symbol: "bell", title: "Recordatorio") { value(Cal.time(of: date)) }
+                        }
+                        if let rule = task.repeats {
+                            RowDivider()
+                            FormRow(symbol: "repeat", title: "Repetir") { value(rule.label) }
                         }
                         let projects = task.projectIDs.compactMap(store.project)
                         if !projects.isEmpty {

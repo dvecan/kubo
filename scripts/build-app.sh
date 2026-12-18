@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Kubo.app into ./build.
-#   scripts/build-app.sh            release build
+#   scripts/build-app.sh            release build, plus build/Kubo.mcpb for Claude Desktop
 #   scripts/build-app.sh --install  also copies the app to ~/Applications
 #   CONFIG=debug scripts/build-app.sh
 #   scripts/demo.sh                 opens the installed app with example data
@@ -28,6 +28,12 @@ cp "$BIN_DIR/kubo-mcp" "$APP/Contents/MacOS/kubo-mcp"  # the MCP server for Clau
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp build/icon/AppIcon.icns build/icon/Assets.car "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
+
+# Kubo.mcpb: adds Kubo's MCP server to Claude Desktop with one click. A copy goes in the app, for
+# "Instalar en Claude" in the "…" menu, and build/Kubo.mcpb is for the release.
+sips -s format png -Z 512 build/icon/AppIcon.icns --out build/icon/AppIcon.png > /dev/null
+python3 mcpb/build.py "$APP/Contents/MacOS/kubo-mcp" Resources/Info.plist build/icon/AppIcon.png build/Kubo.mcpb
+cp build/Kubo.mcpb "$APP/Contents/Resources/"
 
 # Ad-hoc signature: enough to run locally, ask for notifications and use the microphone.
 codesign --force --sign - "$APP"

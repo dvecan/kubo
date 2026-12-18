@@ -192,6 +192,7 @@ struct TaskRow: View {
                             Meta(symbol: "bell.fill", text: Cal.time(of: date), color: Palette.accentText)
                                 .help("Recordatorio")
                         }
+                        if !task.isDone, task.repeats != nil { Attachment(symbol: "repeat", label: "Se repite") }
                         // What the task holds; its content is in the details.
                         if !task.notes.isEmpty { Attachment(symbol: "note.text", label: "Tiene notas") }
                         if task.audio != nil { Attachment(symbol: "waveform", label: "Tiene nota de voz") }
@@ -230,7 +231,7 @@ struct TaskRow: View {
             Button(task.isDone ? String(localized: "Marcar como pendiente") : String(localized: "Completar")) { toggle() }
             if canPostpone { Button("Posponer…") { postponing = true } }
             Divider()
-            Button("Eliminar", role: .destructive) { withAnimation(Motion.spring) { store.delete(task.id) } }
+            Button("Eliminar…", role: .destructive) { ui.confirmDelete(task) { withAnimation(Motion.spring) { store.delete(task.id) } } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Ver detalles") { ui.detail = task.id }
@@ -267,6 +268,7 @@ struct TaskRow: View {
 
     private var hasMeta: Bool {
         task.timeMinutes != nil || !task.notes.isEmpty || !task.links.isEmpty || !task.files.isEmpty || task.audio != nil || (!task.isDone && task.reminderDate != nil)
+            || (!task.isDone && task.repeats != nil)
     }
 }
 

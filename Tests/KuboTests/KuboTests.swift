@@ -13,6 +13,14 @@ final class KuboTests: XCTestCase {
         XCTAssertFalse(task.isDone)
     }
 
+    /// Links saved as bare addresses, before they had names, still open.
+    func testDecodesOldLinks() throws {
+        let json = #"{"title":"x","links":["https://a.com",{"url":"https://b.com","name":"B"}]}"#
+        let task = try JSONDecoder().decode(TodoTask.self, from: Data(json.utf8))
+        XCTAssertEqual(task.links, [WebLink(URL(string: "https://a.com")!), WebLink(URL(string: "https://b.com")!, name: "B")])
+        XCTAssertEqual(task.links.map(\.title), ["https://a.com", "B"])
+    }
+
     func testRoundTrip() throws {
         var task = TodoTask(title: "Llamar", priority: .high, day: Cal.today, timeMinutes: 600)
         task.reminder = .before(minutes: 15)
@@ -397,22 +405,27 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(PomodoroTab.body(before: CGRect(x: 500, y: 0, width: 132, height: 42), edge: .bottom).maxX, 500 - ProjectTabs.gap)
     }
 
-    /// Requests left by kubo-mcp add, schedule, complete and delete tasks, and every file is removed, bad ones too.
+    /// Requests left by kubo-mcp add, schedule, complete, reopen, delete and change tasks, and every file is removed, bad ones too.
     @MainActor
     func testImportsInbox() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = Store(demo: false, folder: dir)
         let inbox = store.inboxDirectory
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-        let id = UUID(), done = UUID(), gone = UUID()
+        let id = UUID(), done = UUID(), gone = UUID(), reopened = UUID()
         let requests = [
-            #"{"action":"add","id":"\#(id)","title":" Llamar ","day":"2030-01-02","time":"9:30","project":"Casa"}"#,
+            #"{"action":"add","id":"\#(id)","title":" Llamar ","day":"2030-01-02","time":"9:30","projects":["Casa","Nuevo"],"reminderMinutesBefore":15}"#,
             #"{"action":"schedule","id":"\#(id)","day":"2030-01-05"}"#,
             #"{"action":"add","title":"Sin fecha"}"#,
             #"{"action":"add","id":"\#(done)","title":"Hecha"}"#,
             #"{"action":"complete","id":"\#(done)"}"#,
             #"{"action":"add","id":"\#(gone)","title":"Borrada"}"#,
+            #"{"action":"add","id":"\#(reopened)","title":"Reabierta","priority":"low"}"#,
+            #"{"action":"complete","id":"\#(reopened)"}"#,
+            #"{"action":"reopen","id":"\#(reopened)"}"#,
             #"{"action":"delete","id":"\#(gone)"}"#,
+            #"{"action":"update","id":"\#(id)","appendNotes":"Sala 2","links":[{"url":"meet.google.com/abc"},{"url":"figma.com/f","name":"Diseño"}],"priority":"high"}"#,
+            #"{"action":"update","id":"\#(id)","links":[{"url":"https://meet.google.com/abc","name":"Meet"}],"removeLinks":["figma.com/f"]}"#,
             "{ not json",
         ]
         for (i, json) in requests.enumerated() {
@@ -423,10 +436,136 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(task.title, "Llamar")
         XCTAssertEqual(task.day, Store.inboxDay("2030-01-05"))
         XCTAssertEqual(task.timeMinutes, 9 * 60 + 30)
-        XCTAssertEqual(task.projectIDs.compactMap { store.project($0)?.name }, ["Casa"])
+        XCTAssertEqual(task.projectIDs.compactMap { store.project($0)?.name }, ["Casa", "Nuevo"])
+        XCTAssertEqual(task.reminder, .before(minutes: 15))
+        XCTAssertEqual(store.task(reopened)?.isDone, false)
+        XCTAssertEqual(store.task(reopened)?.priority, .low)
         XCTAssertNil(store.tasks.first { $0.title == "Sin fecha" }?.day)
         XCTAssertEqual(store.task(done)?.isDone, true)
         XCTAssertNil(store.task(gone))
+        XCTAssertEqual(task.notes, "Sala 2")
+        XCTAssertEqual(task.links, [WebLink(URL(string: "https://meet.google.com/abc")!, name: "Meet")])
+        XCTAssertEqual(task.priority, .high)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: inbox.path), [])
+    }
+
+    /// Completing a repeating task adds the next one; its voice note and files stay with the completed one.
+    @MainActor
+    func testRepeatingTaskComesBack() throws {
+        let store = Store(demo: false, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let friday = try XCTUnwrap(Store.inboxDay("2030-01-04"))
+        var task = TodoTask(title: "Informe", day: friday, timeMinutes: 600, repeats: .weekdays)
+        task.audio = AudioNote(fileName: "a.m4a", duration: 1)
+        store.upsert(task)
+        store.setDone(task.id, true)
+        let next = try XCTUnwrap(store.tasks.first { !$0.isDone })
+        XCTAssertEqual(next.day, Store.inboxDay("2030-01-07"))  // Monday, past the weekend
+        XCTAssertEqual(next.repeats, .weekdays)
+        XCTAssertEqual(next.timeMinutes, 600)
+        XCTAssertNil(next.audio)
+        XCTAssertNotNil(store.task(task.id)?.audio)
+        store.setDone(task.id, true)  // already done: no second copy
+        XCTAssertEqual(store.tasks.count, 2)
+        XCTAssertEqual(Repeat.monthly.next(after: friday), Store.inboxDay("2030-02-04"))
+    }
+
+    /// Projects and focus requests from kubo-mcp.
+    @MainActor
+    func testInboxProjectsAndFocus() throws {
+        let store = Store(demo: false, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        var focus: Int?
+        store.onFocus = { focus = $0 }
+        try FileManager.default.createDirectory(at: store.inboxDirectory, withIntermediateDirectories: true)
+        let id = UUID()
+        let requests = [
+            #"{"action":"addProject","project":"Viajes"}"#,
+            #"{"action":"updateProject","project":"viajes","newName":"Vacaciones","pinned":true}"#,
+            #"{"action":"add","id":"\#(id)","title":"Billetes","projects":["Casa"],"day":"2030-01-02","repeats":"weekly"}"#,
+            #"{"action":"update","id":"\#(id)","projects":["Vacaciones"],"repeats":"none"}"#,
+            #"{"action":"focus","minutes":25}"#,
+        ]
+        for (i, json) in requests.enumerated() {
+            try Data(json.utf8).write(to: store.inboxDirectory.appendingPathComponent("\(i).json"))
+        }
+        store.importInbox()
+        let project = try XCTUnwrap(store.projects.first { $0.name == "Vacaciones" })
+        XCTAssertTrue(project.docked)
+        XCTAssertFalse(store.projects.contains { $0.name == "Viajes" })
+        XCTAssertEqual(store.task(id)?.projectIDs, [project.id])
+        XCTAssertNil(store.task(id)?.repeats)
+        XCTAssertEqual(focus, 25)
+    }
+
+    /// A batch file holds several requests, applied in order: delete a project, reorder, attach, undo a delete.
+    @MainActor
+    func testInboxBatch() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(demo: false, folder: dir)
+        try FileManager.default.createDirectory(at: store.inboxDirectory, withIntermediateDirectories: true)
+        let doc = dir.appendingPathComponent("doc.txt")
+        try Data("hola".utf8).write(to: doc)
+        let a = UUID(), b = UUID()
+        let batch = #"""
+            [{"action":"add","id":"\#(a)","title":"A","projects":["Casa"]},
+             {"action":"add","id":"\#(b)","title":"B"},
+             {"action":"reorder","ids":["\#(b)","\#(a)"]},
+             {"action":"attach","id":"\#(a)","path":"\#(doc.path)"},
+             {"action":"deleteProject","project":"casa"},
+             {"action":"delete","id":"\#(b)"},
+             {"action":"undoDelete"}]
+            """#
+        try Data(batch.utf8).write(to: store.inboxDirectory.appendingPathComponent("1.json"))
+        store.importInbox()
+        XCTAssertEqual(store.tasks.map(\.title), ["B", "A"])
+        let task = try XCTUnwrap(store.task(a))
+        XCTAssertEqual(task.files.map(\.name), ["doc.txt"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(task.files[0]).path))
+        XCTAssertTrue(task.projectIDs.isEmpty)
+        XCTAssertFalse(store.projects.contains { $0.name == "Casa" })
+    }
+
+    func testUndoClaudeChange() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(demo: false, folder: dir)
+        try FileManager.default.createDirectory(at: store.inboxDirectory, withIntermediateDirectories: true)
+        func send(_ json: String) throws {
+            try Data(json.utf8).write(to: store.inboxDirectory.appendingPathComponent("\(UUID()).json"))
+            store.importInbox()
+        }
+        let doc = dir.appendingPathComponent("doc.txt")
+        try Data("hola".utf8).write(to: doc)
+        let a = UUID(), b = UUID(), c = UUID()
+        try send(#"[{"action":"add","id":"\#(a)","title":"A","projects":["Casa"]},{"action":"add","id":"\#(b)","title":"B"},{"action":"attach","id":"\#(b)","path":"\#(doc.path)"}]"#)
+        let file = try XCTUnwrap(store.task(b)?.files.first)
+        // One batch: change A, delete B (with its file), add C, delete the project.
+        try send(#"""
+            [{"action":"update","id":"\#(a)","title":"A2"},{"action":"delete","id":"\#(b)"},
+             {"action":"add","id":"\#(c)","title":"C"},{"action":"deleteProject","project":"Casa"}]
+            """#)
+        XCTAssertEqual(store.tasks.map(\.title), ["A2", "C"])
+        try send(#"[{"action":"undoChange"}]"#)
+        XCTAssertEqual(store.tasks.map(\.title), ["A", "B"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(file).path))
+        XCTAssertEqual(store.task(a)?.projectIDs.compactMap { store.project($0)?.name }, ["Casa"])
+        // The change before that (adding A and B) can be undone too, and then there is nothing left.
+        try send(#"[{"action":"undoChange"}]"#)
+        XCTAssertTrue(store.tasks.isEmpty)
+        try send(#"[{"action":"undoChange"}]"#)
+        XCTAssertTrue(store.tasks.isEmpty)
+
+        // A task the user changed after Claude did is left as the user left it.
+        try send(#"[{"action":"add","id":"\#(a)","title":"A"}]"#)
+        try send(#"[{"action":"update","id":"\#(a)","title":"A de Claude"}]"#)
+        var mine = try XCTUnwrap(store.task(a))
+        mine.title = "A mía"
+        store.upsert(mine)
+        try send(#"[{"action":"undoChange"}]"#)
+        XCTAssertEqual(store.task(a)?.title, "A mía")
+
+        // Bringing back a deleted task isn't a change to undo: undo goes to the change before it.
+        store.delete(a)
+        try send(#"[{"action":"undoDelete"}]"#)
+        try send(#"[{"action":"undoChange"}]"#)  // undoes adding A, which the user has since changed: kept
+        XCTAssertEqual(store.task(a)?.title, "A mía")
     }
 }

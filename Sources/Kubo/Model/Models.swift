@@ -42,6 +42,52 @@ struct Project: Codable, Identifiable, Hashable {
     ]
 }
 
+/// A web link on a task, with an optional name shown instead of the address.
+struct WebLink: Codable, Hashable {
+    var url: URL
+    var name: String?
+
+    init(_ url: URL, name: String? = nil) {
+        self.url = url
+        self.name = name
+    }
+
+    /// The name, or the address when it has none.
+    var title: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? url.absoluteString }
+}
+
+/// How often a task comes back once completed.
+enum Repeat: String, Codable, CaseIterable, Identifiable {
+    case daily, weekdays, weekly, monthly, yearly
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .daily: String(localized: "Cada día")
+        case .weekdays: String(localized: "De lunes a viernes")
+        case .weekly: String(localized: "Cada semana")
+        case .monthly: String(localized: "Cada mes")
+        case .yearly: String(localized: "Cada año")
+        }
+    }
+
+    /// The next day after `day` it falls on.
+    func next(after day: Date) -> Date {
+        let cal = Cal.cal
+        switch self {
+        case .daily: return Cal.add(days: 1, to: day)
+        case .weekdays:
+            var next = Cal.add(days: 1, to: day)
+            while cal.isDateInWeekend(next) { next = Cal.add(days: 1, to: next) }
+            return next
+        case .weekly: return Cal.add(days: 7, to: day)
+        case .monthly: return cal.date(byAdding: .month, value: 1, to: day) ?? day
+        case .yearly: return cal.date(byAdding: .year, value: 1, to: day) ?? day
+        }
+    }
+}
+
 enum Reminder: Codable, Hashable {
     /// Minutes before the task's day and time.
     case before(minutes: Int)
@@ -54,6 +100,8 @@ struct AudioNote: Codable, Hashable {
     var duration: TimeInterval
     /// Normalised levels (0…1) used to draw the waveform.
     var waveform: [Float] = []
+    /// What macOS heard in it, so Claude can read it. `nil` until transcribed; empty if nothing was heard.
+    var transcript: String?
 }
 
 /// A file copied into Kubo's folder, so it stays with the task even if the original moves.
@@ -73,10 +121,12 @@ struct TodoTask: Codable, Identifiable, Hashable {
     var timeMinutes: Int?
     var notes: String = ""
     var audio: AudioNote?
-    var links: [URL] = []
+    var links: [WebLink] = []
     var files: [FileAttachment] = []
     var projectIDs: [UUID] = []
     var reminder: Reminder?
+    /// Completing it adds the next one. Only meaningful when `day` is set.
+    var repeats: Repeat?
     var completedAt: Date?
     var createdAt = Date()
 

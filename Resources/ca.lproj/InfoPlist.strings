@@ -1,1 +1,2 @@
 "NSMicrophoneUsageDescription" = "Kubo fa servir el micròfon per gravar notes de veu a les teves tasques.";
+"NSSpeechRecognitionUsageDescription" = "Kubo passa les teves notes de veu a text al teu Mac perquè Claude les pugui llegir.";

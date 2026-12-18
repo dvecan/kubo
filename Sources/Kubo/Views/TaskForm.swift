@@ -7,6 +7,8 @@ struct TaskFormView: View {
 
     @State private var task = TodoTask()
     @State private var original: TodoTask?
+    /// The task as the form opened, to tell whether anything was changed.
+    @State private var opened: TodoTask?
     /// A project being made from this task, shown in the editor until it is created or cancelled.
     @State private var newProject: Project?
     @State private var customReminder = false
@@ -22,16 +24,18 @@ struct TaskFormView: View {
     var body: some View {
         VStack(spacing: 20) {
             HStack {
-                IconButton(symbol: "chevron.left", label: "Volver") { cancel() }
+                IconButton(symbol: "chevron.left", label: "Volver") { leave() }
                 Text(ui.draftIsNew ? String(localized: "Nueva tarea") : String(localized: "Editar tarea"))
                     .font(.system(size: 18 * Font.textScale, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 if !ui.draftIsNew {
                     IconButton(symbol: "trash", label: "Eliminar tarea") {
-                        withAnimation(Motion.spring) {
-                            store.delete(task.id)
-                            ui.draft = nil
+                        ui.confirmDelete(task) {
+                            withAnimation(Motion.spring) {
+                                store.delete(task.id)
+                                ui.draft = nil
+                            }
                         }
                     }
                 }
@@ -97,6 +101,7 @@ struct TaskFormView: View {
         }
         .animation(Motion.hover, value: dropTargeted)
         .onAppear(perform: load)
+        .onDisappear { ui.leaveDraft = nil }
     }
 
     // MARK: Title and notes
@@ -125,13 +130,20 @@ struct TaskFormView: View {
 
     @ViewBuilder
     private var linksField: some View {
-        ForEach(task.links, id: \.self) { url in
+        // The name is typed on the row itself; the address stays under it.
+        ForEach($task.links, id: \.url) { $link in
             HStack(spacing: 10) {
                 Image(systemName: "link").font(.system(size: 14)).foregroundStyle(Palette.textSecondary).frame(width: 18)
-                Text(url.absoluteString).font(.wBody).foregroundStyle(Palette.accentText)
-                    .lineLimit(1).truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 2) {
+                    TextField("Nombre (opcional)", text: Binding(get: { link.name ?? "" }, set: { link.name = $0.isEmpty ? nil : $0 }))
+                        .textFieldStyle(.plain)
+                        .font(.wBody)
+                        .accessibilityLabel("Nombre del enlace")
+                    Text(link.url.absoluteString).font(.wCaption).foregroundStyle(Palette.accentText)
+                        .lineLimit(1).truncationMode(.middle)
+                }
                 Spacer(minLength: 8)
-                Button { task.links.removeAll { $0 == url } } label: {
+                Button { task.links.removeAll { $0.url == link.url } } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 13)).symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Palette.textSecondary)
                         .frame(width: 24, height: 24).padding(-4)  // 24×24 target without moving the row
@@ -239,7 +251,7 @@ struct TaskFormView: View {
     /// Adds what is typed if it is a link; otherwise leaves it there to fix.
     private func addLink() {
         guard let url = TodoTask.link(from: newLink) else { return }
-        if !task.links.contains(url) { task.links.append(url) }
+        if !task.links.contains(where: { $0.url == url }) { task.links.append(WebLink(url)) }
         newLink = ""
     }
 
@@ -304,6 +316,15 @@ struct TaskFormView: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.small)
+        }
+        if task.day != nil {
+            RowDivider()
+            FormRow(symbol: "repeat", title: "Repetir") {
+                ChipMenu(label: "Repetir", title: task.repeats?.label ?? String(localized: "Nunca"),
+                         options: [ChipMenu.Option(title: String(localized: "Nunca"), selected: task.repeats == nil) { task.repeats = nil }]
+                             + Repeat.allCases.map { r in .init(title: r.label, selected: task.repeats == r) { task.repeats = r } })
+            }
+            .transition(.opacity)
         }
         RowDivider()
         FormRow(symbol: "bell", title: "Recordatorio") {
@@ -512,9 +533,23 @@ struct TaskFormView: View {
     private func load() {
         guard let draft = ui.draft else { return }
         task = draft
+        opened = draft
         original = ui.draftIsNew ? nil : store.task(draft.id)
+        ui.leaveDraft = { leave() }
         if case .at = draft.reminder, !reminderOptions.contains(where: { $0.1 == draft.reminder }) { customReminder = true }
         if ui.draftIsNew { titleFocused = true }
+    }
+
+    private var hasChanges: Bool { task != opened || !newLink.isEmpty || recorder.isRecording }
+
+    /// Going back (‹ or Esc) asks first when something would be lost.
+    private func leave() {
+        guard hasChanges else { return cancel() }
+        ui.confirmation = Confirmation(
+            title: String(localized: "¿Descartar los cambios?"),
+            message: String(localized: "Si sales ahora, se perderá lo que has cambiado en esta tarea."),
+            action: String(localized: "Descartar")
+        ) { cancel() }
     }
 
     private func cancel() {

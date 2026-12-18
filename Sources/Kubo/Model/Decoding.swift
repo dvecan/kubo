@@ -11,7 +11,7 @@ extension KeyedDecodingContainer {
 
 extension TodoTask {
     enum CodingKeys: String, CodingKey {
-        case id, title, priority, day, timeMinutes, notes, audio, links, files, projectIDs, reminder, completedAt, createdAt
+        case id, title, priority, day, timeMinutes, notes, audio, links, files, projectIDs, reminder, repeats, completedAt, createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -24,10 +24,11 @@ extension TodoTask {
         timeMinutes = c.value(.timeMinutes, nil as Int?)
         notes = c.value(.notes, "")
         audio = c.value(.audio, nil as AudioNote?)
-        links = c.value(.links, [URL]())
+        links = c.value(.links, [WebLink]())
         files = c.value(.files, [FileAttachment]())
         projectIDs = c.value(.projectIDs, [UUID]())
         reminder = c.value(.reminder, nil as Reminder?)
+        repeats = c.value(.repeats, nil as Repeat?)
         completedAt = c.value(.completedAt, nil as Date?)
         createdAt = c.value(.createdAt, Date())
     }
@@ -51,12 +52,27 @@ extension Project {
     }
 }
 
+extension WebLink {
+    enum CodingKeys: String, CodingKey { case url, name }
+
+    /// Links were saved as bare addresses before they could have a name.
+    init(from decoder: Decoder) throws {
+        if let url = try? decoder.singleValueContainer().decode(URL.self) {
+            self.init(url)
+        } else {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(try c.decode(URL.self, forKey: .url), name: c.value(.name, nil as String?))
+        }
+    }
+}
+
 extension AudioNote {
-    enum CodingKeys: String, CodingKey { case fileName, duration, waveform }
+    enum CodingKeys: String, CodingKey { case fileName, duration, waveform, transcript }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(fileName: try c.decode(String.self, forKey: .fileName),
-                  duration: c.value(.duration, 0), waveform: c.value(.waveform, [Float]()))
+                  duration: c.value(.duration, 0), waveform: c.value(.waveform, [Float]()),
+                  transcript: c.value(.transcript, nil as String?))
     }
 }
