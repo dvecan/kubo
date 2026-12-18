@@ -179,4 +179,4 @@ scripts/      .app build, icon and demo mode
 
 ## License
 
-[MIT](LICENSE)
+[PolyForm Noncommercial 1.0.0](LICENSE): you can use, copy, change and share Kubo for any noncommercial purpose. Selling it or making money from it is not allowed. Versions up to 0.3.2 were released under MIT and stay under MIT.

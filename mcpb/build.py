@@ -25,7 +25,7 @@ manifest = {
     "author": {"name": "David Velasco", "url": "https://github.com/dvecan"},
     "repository": {"type": "git", "url": "https://github.com/dvecan/kubo"},
     "homepage": "https://github.com/dvecan/kubo",
-    "license": "MIT",
+    "license": "PolyForm-Noncommercial-1.0.0",
     "icon": "icon.png",
     "server": {
         "type": "binary",
