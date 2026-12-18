@@ -9,6 +9,10 @@ let package = Package(
             name: "Kubo",
             path: "Sources/Kubo"
         ),
+        .executableTarget(
+            name: "kubo-mcp",
+            path: "Sources/KuboMCP"
+        ),
         .testTarget(
             name: "KuboTests",
             dependencies: ["Kubo"],

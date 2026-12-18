@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var savedStates: [UUID?: UIState.Saved] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var clock: Timer?
+    private var inbox: DispatchSourceFileSystemObject?
     private var currentDay = Cal.today
 
     override init() {
@@ -93,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Reminders.shared.setUp(store: store)
             store.onTaskChange = { id, task in Reminders.shared.sync(id: id, task: task) }
             LoginItem.enableOnFirstLaunch()
+            inbox = store.watchInbox()
         }
 
         HotKey.register { [weak self] in MainActor.assumeIsolated { self?.togglePanel() } }

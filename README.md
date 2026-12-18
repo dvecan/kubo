@@ -59,10 +59,41 @@ Everything is stored on your Mac, in `~/Library/Application Support/Kubo`:
 - `Audio/`: voice notes.
 - `Files/`: attachments.
 - `Backups/`: a daily copy of `kubo.json` (the last 7 are kept).
+- `Inbox/`: changes sent by Claude, waiting for Kubo to apply them.
 
 That folder is outside the app, so reinstalling or updating Kubo deletes nothing. New versions read the data of older ones. If `kubo.json` gets corrupted, Kubo sets it aside and restores the last good copy.
 
 Delete everything…, in the ⋯ menu, removes tasks, projects, voice notes and backups. It asks twice.
+
+## Use it with Claude
+
+Kubo comes with a small MCP server, `kubo-mcp`, so you can ask Claude to add, complete or delete tasks, or to help you give a day to the ones without a date. Claude only gets these tools, nothing else on your Mac:
+
+- `list_tasks`: reads your pending tasks, the ones without a date and your projects.
+- `add_task`: adds a task, with notes, day, time and project if you want.
+- `schedule_task`: moves a task to a day, or back to no date.
+- `complete_task`: marks a task as done.
+- `delete_task`: deletes a task. You can bring it back with Undo in Kubo, until you delete another one.
+
+Claude asks before it uses a tool that changes something. It never edits `kubo.json` itself: it leaves each change in `Inbox/`, and Kubo applies it right away, or the next time it opens. You keep using Kubo as always, and the tasks Claude adds are ordinary tasks you can edit or delete.
+
+To connect it to Claude Code:
+
+```bash
+claude mcp add kubo -- /Applications/Kubo.app/Contents/MacOS/kubo-mcp
+```
+
+To connect it to the Claude desktop app, add this to `~/Library/Application Support/Claude/claude_desktop_config.json` and restart Claude:
+
+```json
+{
+  "mcpServers": {
+    "kubo": { "command": "/Applications/Kubo.app/Contents/MacOS/kubo-mcp" }
+  }
+}
+```
+
+If Kubo is somewhere else, such as `~/Applications`, change the path.
 
 ## For developers
 
@@ -103,6 +134,7 @@ Sources/Kubo/
   Windows/    edge tab and panel
   Views/      SwiftUI views and design colours
   Services/   voice notes, reminders and login item
+Sources/KuboMCP/  the MCP server for Claude (kubo-mcp)
 Resources/    Info.plist and translations (es, ca, en)
 Tests/        tests
 scripts/      .app build, icon and demo mode

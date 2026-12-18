@@ -396,4 +396,37 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(p.phase, .ready)
         XCTAssertEqual(PomodoroTab.body(before: CGRect(x: 500, y: 0, width: 132, height: 42), edge: .bottom).maxX, 500 - ProjectTabs.gap)
     }
+
+    /// Requests left by kubo-mcp add, schedule, complete and delete tasks, and every file is removed, bad ones too.
+    @MainActor
+    func testImportsInbox() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(demo: false, folder: dir)
+        let inbox = store.inboxDirectory
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let id = UUID(), done = UUID(), gone = UUID()
+        let requests = [
+            #"{"action":"add","id":"\#(id)","title":" Llamar ","day":"2030-01-02","time":"9:30","project":"Casa"}"#,
+            #"{"action":"schedule","id":"\#(id)","day":"2030-01-05"}"#,
+            #"{"action":"add","title":"Sin fecha"}"#,
+            #"{"action":"add","id":"\#(done)","title":"Hecha"}"#,
+            #"{"action":"complete","id":"\#(done)"}"#,
+            #"{"action":"add","id":"\#(gone)","title":"Borrada"}"#,
+            #"{"action":"delete","id":"\#(gone)"}"#,
+            "{ not json",
+        ]
+        for (i, json) in requests.enumerated() {
+            try Data(json.utf8).write(to: inbox.appendingPathComponent("\(i).json"))
+        }
+        store.importInbox()
+        let task = try XCTUnwrap(store.task(id))
+        XCTAssertEqual(task.title, "Llamar")
+        XCTAssertEqual(task.day, Store.inboxDay("2030-01-05"))
+        XCTAssertEqual(task.timeMinutes, 9 * 60 + 30)
+        XCTAssertEqual(task.projectIDs.compactMap { store.project($0)?.name }, ["Casa"])
+        XCTAssertNil(store.tasks.first { $0.title == "Sin fecha" }?.day)
+        XCTAssertEqual(store.task(done)?.isDone, true)
+        XCTAssertNil(store.task(gone))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: inbox.path), [])
+    }
 }

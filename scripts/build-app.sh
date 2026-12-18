@@ -24,6 +24,7 @@ fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Kubo" "$APP/Contents/MacOS/Kubo"
+cp "$BIN_DIR/kubo-mcp" "$APP/Contents/MacOS/kubo-mcp"  # the MCP server for Claude
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp build/icon/AppIcon.icns build/icon/Assets.car "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
